@@ -6,4 +6,4 @@ sounddevice
 numpy
 pynput
 webrtcvad-wheels==2.0.14.post1
-openwakeword
+openwakeword==0.4.0

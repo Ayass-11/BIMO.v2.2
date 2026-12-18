@@ -65,7 +65,7 @@ The application separates input handling, session management, speech recognition
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Ayass-11/BIMO.v2.2.git
+git clone --branch dev/voice-loop https://github.com/Ayass-11/BIMO.v2.2.git
 cd BIMO.v2.2
 ```
 
@@ -97,11 +97,10 @@ Additional system audio packages may be required depending on your Linux install
 ### 5. Prepare the local language model
 
 ```bash
-ollama pull llama3.1:8b
-python3 -c "from openwakeword.utils import download_models; download_models()"
+ollama show llama3.1:8b >/dev/null || ollama pull llama3.1:8b
 ```
 
-The second command downloads openWakeWord assets, including its feature extractors. Make sure Ollama is running before starting BIMO. The wake-word models are expected at the paths configured in `config/settings.py` (under `models/wakeword/`). Other speech models may be downloaded automatically on first use.
+Make sure Ollama is running before starting BIMO. The pinned openWakeWord 0.4.0 package includes the ONNX feature extractors. Both BIMO detectors are in `models/wakeword/`. To test them without a microphone or network access, run `python3 -m unittest tests.test_wake_word -v` after installing the dependencies. Whisper and Kokoro may download their models on first use.
 
 ### 6. Start BIMO
 

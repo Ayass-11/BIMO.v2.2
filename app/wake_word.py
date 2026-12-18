@@ -5,8 +5,8 @@ from config.settings import WAKE_WORD_MODEL, WAKE_WORD_THRESHOLD, BYE_WORD_MODEL
 class WakeWord:
     def __init__(self):
         print("[WakeWord] Loading models...")
-        self.wake_model = Model(wakeword_models=[WAKE_WORD_MODEL], inference_framework="onnx")
-        self.bye_model = Model(wakeword_models=[BYE_WORD_MODEL], inference_framework="onnx")
+        self.wake_model = Model(wakeword_model_paths=[WAKE_WORD_MODEL])
+        self.bye_model = Model(wakeword_model_paths=[BYE_WORD_MODEL])
         self.wake_threshold = WAKE_WORD_THRESHOLD
         self.bye_threshold = BYE_WORD_THRESHOLD
         print("[WakeWord] Ready.")

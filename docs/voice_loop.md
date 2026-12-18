@@ -45,9 +45,11 @@ Referans koşusu Python 3.12, FFmpeg 7.1.6 ve webrtcvad-wheels 2.0.14.post1 (mod
 ```bash
 python3 -m pip install -r requirements.txt
 python3 -m pip check
-python3 -c "from openwakeword.utils import download_models; download_models()"
+python3 -m unittest tests.test_wake_word -v
 python3 -m app.main
 ```
+
+openWakeWord 0.4.0 gereken ONNX özellik çıkarıcılarını içerir. "Hey BIMO" ve "Bye BIMO" modelleri depodadır. Önceki kurulum `download_models` hatasında durduysa ve bu sürüm zaten kuruluysa dalı güncelle, mevcut sanal ortamı etkinleştir ve doğrudan teste geç.
 
 1. "Hey BIMO" dedikten hemen sonra "What is two plus two?" de. İlk yanıt model yükleme süresini içerebilir.
 2. Yanıt bittiğinde beklemeden "Add one to that" de. Önceki sonucu hatırlayıp hatırlamadığını ve ilk kelimeyi duyup duymadığını kontrol et.
