@@ -1,85 +1,95 @@
+from collections import deque
+from dataclasses import dataclass
+from statistics import median
+from time import perf_counter
 
-import time
 from app.state import BIMOState
+from app.turn import Recording
+
+
+@dataclass(frozen=True)
+class Timing:
+    """Durations in seconds. Never include audio, prompts or generated content."""
+
+    capture_tail: float
+    stt: float
+    llm: float
+    tts_to_first_play: float
+    end_to_first_play: float
+    end_to_finish: float
+
+    def report(self):
+        fields = " ".join(f"{name}={seconds * 1000:.0f}ms" for name, seconds in vars(self).items())
+        print(f"[TIMING] {fields}")
 
 
 class Controller:
-    def __init__(self, stt, llm, tts):
+    def __init__(self, stt, llm, tts, *, show_text=False):
         self.stt = stt
         self.llm = llm
         self.tts = tts
+        self.show_text = show_text
+        self.first_turn = None
+        self.recent_turns = deque(maxlen=100)
         self.state = BIMOState.IDLE
 
-    def set_state(self, new_state: BIMOState):
-        print(f"[BIMO] State: {self.state.value} → {new_state.value}")
-        self.state = new_state
+    def report_latency(self):
+        if self.first_turn is None:
+            return
+        print(f"[TIMING] First successful turn: {1000 * self.first_turn:.0f}ms to first play")
+        if self.recent_turns:
+            middle = median(self.recent_turns)
+            print(f"[TIMING] Next turns (n={len(self.recent_turns)}): "
+                  f"median={1000 * middle:.0f}ms to first play")
 
-    def run_once(self, audio_input):
+    def run_once(self, recording: Recording):
+        """Return timings for a fully played turn. Failed turns leave history intact."""
+        stage = "STT"
         try:
-            self.set_state(BIMOState.ACTIVE_LISTENING)
-
-            self.set_state(BIMOState.TRANSCRIBING)
-            try:
-                t0 = time.perf_counter()
-                text = self.stt.transcribe(audio_input)
-                t1 = time.perf_counter()
-
-                print(f"[STT] '{text}'")
-                print(f"[TIMING] STT: {t1 - t0:.2f}s")
-
-            except Exception as e:
-                print(f"[ERROR][STT] {e}")
-                self.set_state(BIMOState.IDLE)
-                return
-
+            self.state = BIMOState.TRANSCRIBING
+            start = perf_counter()
+            text = self.stt.transcribe(recording.audio)
+            transcribed = perf_counter()
             if not text or not text.strip():
-                print("[BIMO] No speech detected, returning to idle.")
-                self.set_state(BIMOState.IDLE)
-                return
+                print("[BIMO] No speech detected.")
+                return None
+            if self.show_text:
+                print(f"[STT] {text}")
 
-            self.set_state(BIMOState.THINKING)
-            try:
-                t2 = time.perf_counter()
-                response = self.llm.respond(text)
-                t3 = time.perf_counter()
-
-                print(f"[LLM] '{response}'")
-                print(f"[TIMING] LLM: {t3 - t2:.2f}s")
-
-            except Exception as e:
-                print(f"[ERROR][LLM] {e}")
-                self.set_state(BIMOState.IDLE)
-                return
-
+            stage = "LLM"
+            self.state = BIMOState.THINKING
+            thinking = perf_counter()
+            response = self.llm.respond(text)
+            generated = perf_counter()
             if not response or not response.strip():
-                print("[BIMO] Empty response from LLM, returning to idle.")
-                self.set_state(BIMOState.IDLE)
-                return
+                print("[BIMO] Empty response.")
+                return None
+            if self.show_text:
+                print(f"[LLM] {response}")
 
-            self.set_state(BIMOState.SPEAKING)
-            try:
-                t4 = time.perf_counter()
-                self.tts.speak(response)
-                t5 = time.perf_counter()
-
-                stt_time = t1 - t0
-                llm_time = t3 - t2
-                tts_time = t5 - t4
-                total_time = t5 - t0
-
-                print(f"[TIMING] TTS Total: {tts_time:.2f}s")
-                print(f"[TIMING] STT + LLM: {stt_time + llm_time:.2f}s")
-                print(f"[TIMING] Total elapsed: {total_time:.2f}s")
-
-            except Exception as e:
-                print(f"[ERROR][TTS] {e}")
-                self.set_state(BIMOState.IDLE)
-                return
-
-            self.set_state(BIMOState.IDLE)
-
-        except Exception as e:
-            self.set_state(BIMOState.ERROR)
-            print(f"[ERROR][UNKNOWN] {e}")
+            stage = "TTS"
+            self.state = BIMOState.SPEAKING
+            speaking = perf_counter()
+            first_play = self.tts.speak(response)
+            finished = perf_counter()
+            self.llm.remember_turn(text, response)
+            timing = Timing(
+                capture_tail=start - recording.ended_at,
+                stt=transcribed - start,
+                llm=generated - thinking,
+                tts_to_first_play=first_play - speaking,
+                end_to_first_play=first_play - recording.ended_at,
+                end_to_finish=finished - recording.ended_at,
+            )
+            if self.first_turn is None:
+                self.first_turn = timing.end_to_first_play
+            else:
+                self.recent_turns.append(timing.end_to_first_play)
+            timing.report()
+            return timing
+        except Exception as error:
+            # Exception messages from providers can include the original request.
+            print(f"[ERROR][{stage}] {type(error).__name__}")
+            return None
+        finally:
             self.state = BIMOState.IDLE
-

@@ -1,18 +1,19 @@
-from faster_whisper import WhisperModel
+from functools import cached_property
+
 import numpy as np
+
 from config.settings import STT_MODEL_SIZE, STT_DEVICE, STT_COMPUTE_TYPE, STT_LANGUAGE
 
+
 class STT:
-    def __init__(self):
+    @cached_property
+    def model(self):
+        from faster_whisper import WhisperModel
+
         print("[STT] Loading Whisper model...")
-        self.model = WhisperModel(STT_MODEL_SIZE, device=STT_DEVICE, compute_type=STT_COMPUTE_TYPE)
-        print("[STT] Model ready.")
+        return WhisperModel(STT_MODEL_SIZE, device=STT_DEVICE, compute_type=STT_COMPUTE_TYPE)
 
     def transcribe(self, audio: np.ndarray) -> str:
-        audio_float = audio.astype(np.float32) / 32768.0
-        audio_flat = audio_float.flatten()
-
-        segments, _ = self.model.transcribe(audio_flat, language=STT_LANGUAGE)
-        text = " ".join([segment.text for segment in segments]).strip()
-
-        return text if text else ""
+        samples = audio.reshape(-1).astype(np.float32) / 32768.0
+        segments, _ = self.model.transcribe(samples, language=STT_LANGUAGE)
+        return " ".join(segment.text for segment in segments).strip()

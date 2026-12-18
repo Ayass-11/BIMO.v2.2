@@ -1,67 +1,93 @@
-import sounddevice as sd
+"""Own the input stream until a complete manual or hands-free turn is ready."""
+
+from time import perf_counter
+
 import numpy as np
-import webrtcvad
-from pynput import keyboard as kb
-from config.settings import AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, AUDIO_MIN_SECONDS
 
-vad = webrtcvad.Vad(1)
+from app.turn import BLOCK_SAMPLES, MAX_SAMPLES, CaptureError, Recording, TurnBuffer
+from config.settings import AUDIO_CHANNELS, AUDIO_MIN_SECONDS, AUDIO_SAMPLE_RATE
 
-def is_speech(flat):
-    try:
-        return vad.is_speech(flat[:320].tobytes(), AUDIO_SAMPLE_RATE)
-    except:
-        return False
 
-def record_manual():
-    print("[BIMO] Manual - hold SPACE and speak...")
-    audio_chunks = []
-    done = False
+def read_block(stream):
+    block, overflowed = stream.read(BLOCK_SAMPLES)
+    read_at = perf_counter()
+    if overflowed:
+        raise CaptureError("Microphone overflow. Dropping incomplete input.")
+    return block.reshape(-1), read_at
 
-    def on_release(key):
-        nonlocal done
-        if key == kb.Key.space:
-            done = True
-            return False
 
-    with kb.Listener(on_release=on_release) as listener:
-        with sd.InputStream(samplerate=AUDIO_SAMPLE_RATE, channels=AUDIO_CHANNELS, dtype='int16') as stream:
-            while not done:
-                chunk, _ = stream.read(1280)
-                audio_chunks.append(chunk)
-        listener.join()
+class PushToTalk:
+    """Use one listener for both edges, including a release during stream.read()."""
 
-    if not audio_chunks:
-        return None
+    def __init__(self, space_key):
+        self.space = space_key
+        self.pressed_at = None
+        self.released_at = None
 
-    audio = np.concatenate(audio_chunks, axis=0)
-    if len(audio) < AUDIO_SAMPLE_RATE * AUDIO_MIN_SECONDS:
-        print("[BIMO] Too short.")
-        return None
+    def on_press(self, key):
+        if key == self.space and self.pressed_at is None:
+            self.pressed_at = perf_counter()
 
-    print("[BIMO] Processing...")
-    return audio
+    def on_release(self, key):
+        if key == self.space and self.pressed_at is not None and self.released_at is None:
+            self.released_at = perf_counter()
 
-def listen_for_trigger(wake_word_detector):
-    print("[BIMO] Listening... (say 'Hey BIMO' or hold SPACE)")
+    def record(self, stream, block, read_at):
+        chunks = []
+        total = 0
+        while True:
+            # Estimate the press boundaries using the read timestamp.
+            start = max(0, len(block) - round((read_at - self.pressed_at) * AUDIO_SAMPLE_RATE))
+            released = self.released_at
+            end = len(block)
+            if released is not None and released <= read_at:
+                end = max(0, end - round((read_at - released) * AUDIO_SAMPLE_RATE))
+            part = block[start:end]
+            total += len(part)
+            if total > MAX_SAMPLES:
+                raise CaptureError("SPACE held too long. Please repeat in shorter parts.")
+            chunks.append(part)
+            if released is not None and released <= read_at:
+                if total < AUDIO_MIN_SECONDS * AUDIO_SAMPLE_RATE:
+                    raise CaptureError("Too short.")
+                return Recording(np.concatenate(chunks), released, manual=True)
+            block, read_at = read_block(stream)
 
-    space_pressed = False
-    triggered = [None]
 
-    def on_press(key):
-        nonlocal space_pressed
-        if key == kb.Key.space and not space_pressed:
-            space_pressed = True
-            triggered[0] = "manual"
+def wait_for_trigger(stream, wake, keyboard):
+    print("[BIMO] Say 'Hey BIMO' or hold SPACE.")
+    ptt = PushToTalk(keyboard.Key.space)
+    with keyboard.Listener(on_press=ptt.on_press, on_release=ptt.on_release):
+        while True:
+            block, read_at = read_block(stream)
+            if ptt.pressed_at is not None:
+                return ptt.record(stream, block, read_at)
+            if wake.process(block):
+                return None
 
-    listener = kb.Listener(on_press=on_press)
-    listener.start()
 
-    with sd.InputStream(samplerate=AUDIO_SAMPLE_RATE, channels=AUDIO_CHANNELS, dtype='int16') as stream:
-        while triggered[0] is None:
-            chunk, _ = stream.read(1280)
-            flat = chunk.flatten()
-            if wake_word_detector.process(flat):
-                triggered[0] = "wake"
+def record_speech(stream, wake, vad):
+    print("[BIMO] Listening. Say 'Bye BIMO' to end.")
+    turn = TurnBuffer(vad)
+    while True:
+        block, read_at = read_block(stream)
+        if wake.detect_bye(block):
+            return None
+        recording = turn.feed(block, read_at)
+        if recording is not None:
+            return recording
 
-    listener.stop()
-    return triggered[0]
+
+def listen(wake, *, in_session):
+    """None means Bye. Reuse the wake stream so we never sleep through the request."""
+    import sounddevice as sd
+    import webrtcvad
+    from pynput import keyboard
+
+    with sd.InputStream(samplerate=AUDIO_SAMPLE_RATE, channels=AUDIO_CHANNELS,
+                        dtype="int16") as stream:
+        if not in_session:
+            manual = wait_for_trigger(stream, wake, keyboard)
+            if manual is not None:
+                return manual
+        return record_speech(stream, wake, webrtcvad.Vad(1))

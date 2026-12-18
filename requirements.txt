@@ -5,5 +5,5 @@ misaki[en]
 sounddevice
 numpy
 pynput
-webrtcvad
+webrtcvad-wheels==2.0.14.post1
 openwakeword

@@ -1,36 +1,30 @@
-import time
-from app.wake_word import WakeWord
-from app.input_handler import listen_for_trigger, record_manual
-from app.session import session_loop
+import argparse
+
 from app.controller import Controller
-from app.stt import STT
 from app.llm import LLM
+from app.session import session_loop
+from app.stt import STT
 from app.tts import TTS
-from config.settings import WAKE_WORD_COOLDOWN
+
 
 def main():
-    wake_word_detector = WakeWord()
+    parser = argparse.ArgumentParser(description="Run BIMO locally.")
+    parser.add_argument("--show-text", action="store_true",
+                        help="Print transcripts and responses to this terminal.")
+    args = parser.parse_args()
+    from app.wake_word import WakeWord
 
-    print("[BIMO] v2.1 started. Say 'Hey BIMO' or hold SPACE to talk.")
-    while True:
-        trigger = listen_for_trigger(wake_word_detector)
+    wake = WakeWord()
+    # Whisper and Kokoro load on first use and stay available across sessions.
+    controller = Controller(STT(), LLM(), TTS(), show_text=args.show_text)
+    print("[BIMO] Ready.")
+    try:
+        while True:
+            session_loop(wake, controller)
+    except KeyboardInterrupt:
+        print("[BIMO] Stopped.")
+        controller.report_latency()
 
-        if trigger == "manual":
-            controller = Controller(
-                stt=STT(),
-                llm=LLM(),
-                tts=TTS()
-            )
-            audio = record_manual()
-            if audio is not None:
-                controller.run_once(audio)
-                print("[BIMO] Cooling down...")
-                time.sleep(WAKE_WORD_COOLDOWN)
-                wake_word_detector.reset()
-        else:
-            time.sleep(0.6)
-            session_loop(wake_word_detector)
 
 if __name__ == "__main__":
     main()
-

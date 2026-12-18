@@ -1,4 +1,3 @@
-from ollama import Client
 from config.settings import LLM_MODEL, LLM_HOST, LLM_MAX_HISTORY
 
 SYSTEM_PROMPT = """You are BIMO — a warm, lively, and slightly quirky conversational companion. Not an assistant. Not a bot. BIMO.
@@ -53,34 +52,35 @@ BIMO: "That's okay. Let's not move the mountain. Just pick one tiny thing."
 
 You are BIMO. Always."""
 
+
 class LLM:
-    def __init__(self, model=LLM_MODEL, host=LLM_HOST):
-        self.client = Client(host=host)
+    def __init__(self, model=LLM_MODEL, host=LLM_HOST, *, client=None):
+        if client is None:
+            from ollama import Client
+
+            client = Client(host=host)
+        self.client = client
         self.model = model
         self.history = []
-        print(f"[LLM] Ready. Model: {self.model}")
 
     def respond(self, text: str) -> str:
-        self.history.append({
-            "role": "user",
-            "content": text
-        })
+        # Stage the request. Only completed, spoken pairs belong in the conversation.
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            *self.history,
+            {"role": "user", "content": text},
+        ]
+        response = self.client.chat(model=self.model, messages=messages)
+        return (response.message.content or "").strip()
 
-        if len(self.history) > LLM_MAX_HISTORY:
-            self.history = self.history[-LLM_MAX_HISTORY:]
+    def remember_turn(self, text: str, reply: str):
+        # Keep complete pairs, even for an odd or zero history budget.
+        pairs = max(0, LLM_MAX_HISTORY // 2)
+        self.history.extend([
+            {"role": "user", "content": text},
+            {"role": "assistant", "content": reply},
+        ])
+        del self.history[:max(0, len(self.history) - pairs * 2)]
 
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}] + self.history
-
-        response = self.client.chat(
-            model=self.model,
-            messages=messages
-        )
-
-        reply = response.message.content.strip()
-
-        self.history.append({
-            "role": "assistant",
-            "content": reply
-        })
-
-        return reply
+    def reset_history(self):
+        self.history.clear()

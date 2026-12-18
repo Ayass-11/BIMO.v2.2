@@ -1,24 +1,39 @@
-import sounddevice as sd
-from kokoro import KPipeline
+from functools import cached_property
+from time import perf_counter
+
 from config.settings import TTS_LANG, TTS_VOICE, TTS_SPEED, TTS_SAMPLE_RATE
+
 
 class TTS:
     def __init__(self):
-        print("[TTS] Loading Kokoro pipeline...")
-        self.pipeline = KPipeline(lang_code=TTS_LANG)
-        self.voice = TTS_VOICE
-        self.speed = TTS_SPEED
         self.is_speaking = False
-        print("[TTS] Ready.")
 
-    def speak(self, text: str):
+    @cached_property
+    def pipeline(self):
+        from kokoro import KPipeline
+
+        print("[TTS] Loading Kokoro pipeline...")
+        return KPipeline(lang_code=TTS_LANG)
+
+    def speak(self, text: str) -> float:
+        """Block through playback and return when the first play request succeeded."""
+        import sounddevice as sd
+
+        first_play_at = None
+        self.is_speaking = True
         try:
-            self.is_speaking = True
-            generator = self.pipeline(text, voice=self.voice, speed=self.speed)
-            for _, _, audio in generator:
-                sd.play(audio, samplerate=TTS_SAMPLE_RATE)
+            for _, _, audio in self.pipeline(text, voice=TTS_VOICE, speed=TTS_SPEED):
+                if audio is None or len(audio) == 0:
+                    continue
+                if hasattr(audio, "detach"):
+                    audio = audio.detach().cpu().numpy()
+                sd.play(audio, samplerate=TTS_SAMPLE_RATE, blocking=False)
+                if first_play_at is None:
+                    # Device buffering can still delay the physical sound.
+                    first_play_at = perf_counter()
                 sd.wait()
-        except Exception as e:
-            print(f"[TTS] Error: {e}")
+            if first_play_at is None:
+                raise RuntimeError("TTS produced no audio")
+            return first_play_at
         finally:
             self.is_speaking = False

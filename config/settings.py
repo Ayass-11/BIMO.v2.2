@@ -18,12 +18,16 @@ TTS_SAMPLE_RATE = 24000
 # Audio
 AUDIO_SAMPLE_RATE = 16000
 AUDIO_CHANNELS = 1
-AUDIO_MIN_SECONDS = 0.5
+AUDIO_MIN_SECONDS = 0.5  # manual push-to-talk
+AUDIO_MAX_SECONDS = 30  # discard overlong requests, never act on a fragment
+SPEECH_PRE_ROLL_MS = 240
+SPEECH_MIN_VOICED_MS = 80
+SPEECH_END_SILENCE_MS = 720
+SPEECH_TAIL_MS = 160  # keep a little audio after the last voiced frame
 
 # Wake Word
 WAKE_WORD_MODEL = "models/wakeword/hey_bee_mo.onnx"
 WAKE_WORD_THRESHOLD = 0.8
-WAKE_WORD_COOLDOWN = 3.0
 
 BYE_WORD_MODEL = "models/wakeword/bye_bee_mo.onnx"
 BYE_WORD_THRESHOLD = 0.8
