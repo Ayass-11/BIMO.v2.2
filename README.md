@@ -1,5 +1,3 @@
-[README.md](https://github.com/user-attachments/files/34149102/README.md)
-
 # BIMO.v2.2
 
 **BIMO** is a locally running, voice-based AI companion built with Python. It combines speech recognition, a local language model, and speech synthesis to support spoken conversations without cloud inference.
@@ -17,6 +15,8 @@ BIMO is a personal project focused on building a modular voice interaction syste
 - **Configurable behavior:** Model, language, voice, audio, and wake-word settings are managed in `config/settings.py`.
 
 The current implementation is focused on **English** conversations.
+
+The [voice loop test guide](docs/voice_loop.md) covers local setup, an offline comparison with V2.2 and how to measure the time to first playback. The voice loop is still half-duplex. Wait for playback to finish before speaking again.
 
 ## Tech stack
 
@@ -57,7 +57,7 @@ The application separates input handling, session management, speech recognition
 ### Requirements
 
 - Linux environment (developed on Linux Mint)
-- Python 3 and `venv`
+- Python 3.10+ and `venv`
 - Working microphone and audio output
 - [Ollama](https://ollama.com/) installed and running
 - Internet access for the **initial** installation and model downloads
@@ -76,6 +76,8 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
+Use a fresh environment on this branch. The older `webrtcvad` package and `webrtcvad-wheels` provide the same import. Installing both in one environment can break the import.
+
 ### 3. Install Python dependencies
 
 ```bash
@@ -87,7 +89,7 @@ pip install -r requirements.txt
 For Ubuntu/Linux Mint-based systems:
 
 ```bash
-sudo apt install espeak-ng alsa-utils
+sudo apt install espeak-ng alsa-utils libportaudio2
 ```
 
 Additional system audio packages may be required depending on your Linux installation.
@@ -96,9 +98,10 @@ Additional system audio packages may be required depending on your Linux install
 
 ```bash
 ollama pull llama3.1:8b
+python3 -c "from openwakeword.utils import download_models; download_models()"
 ```
 
-Make sure Ollama is running before starting BIMO. The wake-word models are expected at the paths configured in `config/settings.py` (under `models/wakeword/`). Other speech models may be downloaded automatically on first use.
+The second command downloads openWakeWord assets, including its feature extractors. Make sure Ollama is running before starting BIMO. The wake-word models are expected at the paths configured in `config/settings.py` (under `models/wakeword/`). Other speech models may be downloaded automatically on first use.
 
 ### 6. Start BIMO
 
@@ -107,6 +110,8 @@ From the repository root:
 ```bash
 python3 -m app.main
 ```
+
+BIMO hides transcripts and responses in its normal terminal output. Use `python3 -m app.main --show-text` to display them. Press **Ctrl+C** to stop and see the time to first playback for the first successful turn and the median for up to 100 subsequent turns.
 
 ## Usage
 
@@ -123,7 +128,8 @@ python3 -m app.main
 BIMO.v2.2/
 ├── app/
 │   ├── main.py           # Entry point and trigger handling
-│   ├── input_handler.py  # Microphone, keyboard and VAD input
+│   ├── input_handler.py  # Microphone and keyboard input
+│   ├── turn.py           # Speech boundaries and bounded audio buffer
 │   ├── wake_word.py      # Wake-word models and detection
 │   ├── session.py        # Hands-free conversation sessions
 │   ├── controller.py     # STT -> LLM -> TTS orchestration

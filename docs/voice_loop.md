@@ -1,0 +1,78 @@
+# Sesli konuşma döngüsünü sınama
+
+İlk hedef, cümlenin sonundan BIMO'nun ilk ses parçasını oynatıcıya gönderdiği ana kadar geçen süreyi ölçmek. Bu aşamada İngilizce ses hattı, mevcut model seçimi ve "Hey BIMO" / "Bye BIMO" komutları korunuyor. Mikrofon, BIMO yanıt verirken kapanıyor. Konuşmayı sesle bölme henüz desteklenmiyor.
+
+## Ayrı bir klasörde dene
+
+Aşağıdaki komutları mevcut deponun kökünde çalıştır. Yeni bir çalışma klasörü ve sanal ortam oluşturulur. Mevcut dal, yerel kayıtlar ve sanal ortam yerinde kalır.
+
+```bash
+git fetch origin dev/voice-loop
+git worktree add --detach ../BIMO-voice-test FETCH_HEAD
+cd ../BIMO-voice-test
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install numpy webrtcvad-wheels==2.0.14.post1
+python3 -m unittest discover -s tests -v
+```
+
+Birim testleri için Python 3.10+ ve NumPy yeterli. Bu dalda WebRTC algılayıcısını `webrtcvad-wheels` paketi sağlıyor. Eski `webrtcvad` paketini aynı ortama kurma. İki paket de aynı modül adıyla yükleniyor.
+
+## Mikrofon kullanmadan karşılaştır
+
+FFmpeg'in `flite` filtresi varsa aşağıdaki komutlar bilgisayarın kendi ürettiği seslerle çalışır. Dosya oluşturmaz, ağ bağlantısı kurmaz ve BIMO modellerini yüklemez.
+
+```bash
+ffmpeg -hide_banner -filters | grep flite
+python3 -m tools.compare_turns
+```
+
+Dört yapay ses, üç konuşma biçimi ve dört başlangıç konumu toplam 48 örnek verir. Örnekler kısa bir yanıt, uzun bir cümle ve ortasında 600 ms duraklama olan bir istektir. Son testte 60 saniyelik dijital sessizlik kullanılır.
+
+Aynı örnekler önce [eski döngünün](https://github.com/Ayass-11/BIMO.v2.2/blob/f78c55794ddc2d232900f4d1f782d3db56cf0fde/app/session.py) karar kuralından, ardından yeni kayıt tamponundan geçer. Gecikme, sentetik sesin sonuyla kaydın kapanması arasındaki örnek sayısından hesaplanır. Başlangıç veya bitişi kesilen yeni kayıtlar başarısız sayılır.
+
+| Ölçüm | V2.2 kuralı | Yeni döngü |
+| --- | ---: | ---: |
+| Tek parçada tamamlanan örnek | 48/48 | 48/48 |
+| Kaydın kapanmasına kadar ortanca süre | 2,62 sn | 0,89 sn |
+
+Referans koşusu Python 3.12, FFmpeg 7.1.6 ve webrtcvad-wheels 2.0.14.post1 (mod 1) ile yapıldı. Yeni döngü sessizlikte hiç tetiklenmedi. Gerçek mikrofon, ortam gürültüsü ve model çıkarım süreleri bu deneyin dışında. Özellikle uzun düşünme araları ve hoparlör yankısı için gerçek cihaz testi gerekir.
+
+## Gerçek cihazda ölç
+
+İlk kurulum, [README](../README.md) içindeki sistem bağımlılıklarını, çalışan Ollama hizmetini ve model indirmelerini gerektirir. Proje kökünde, etkin sanal ortamda çalıştır.
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 -m pip check
+python3 -c "from openwakeword.utils import download_models; download_models()"
+python3 -m app.main
+```
+
+1. "Hey BIMO" dedikten hemen sonra "What is two plus two?" de. İlk yanıt model yükleme süresini içerebilir.
+2. Yanıt bittiğinde beklemeden "Add one to that" de. Önceki sonucu hatırlayıp hatırlamadığını ve ilk kelimeyi duyup duymadığını kontrol et.
+3. Birkaç tur kısa cevap, doğal duraklama ve bir dakikalık sessizlik dene. Ardından "Bye BIMO" de. Yeniden uyandırdığında önceki konuşma taşınmamalı.
+4. SPACE'e kısa dokun. Sonra basılı tutup konuş ve bırak. Yeni bir basışa ihtiyaç duymadan kaydın kapanması gerekir.
+5. Kulaklıkla ve hoparlörle en az onar tur karşılaştır. BIMO kendi sesine cevap verirse, kelime kaçırırsa veya cümleyi bölerse sürelerin yanına bunu da not et.
+6. Ctrl+C ile çık. İlk başarılı turun ve sonraki en fazla 100 turun süreleri ayrı gösterilir. Kısa denemelerden kesin performans sonucu çıkarma.
+
+### Süreleri oku
+
+| Alan | Ne ölçüyor? |
+| --- | --- |
+| `capture_tail` | Son konuşma karesinin tahmini bitişinden veya SPACE'i bırakmandan metne dönüştürme başlayana kadar geçen süre |
+| `stt` | Konuşmayı metne dönüştürme |
+| `llm` | Yanıtın tamamını üretme |
+| `tts_to_first_play` | Ses sentezinin başlangıcından ilk başarılı oynatma isteğine kadar geçen süre |
+| `end_to_first_play` | Konuşmanın tahmini bitişinden ilk başarılı oynatma isteğine kadar toplam süre |
+| `end_to_finish` | Aynı başlangıçtan yanıtın seslendirilmesi bitene kadar toplam süre |
+
+Oynatma isteğinin kabul edilmesi ile fiziksel hoparlörden ses gelmesi arasında cihaz tamponundan kaynaklanan ek süre olabilir. Ölçümler yalnızca başarılı turları kapsar. Elle ve sesle başlatılan turları ayrı ölçmek için uygulamayı iki deneme arasında yeniden başlat.
+
+### Ayarlar ve sınırlar
+
+- WebRTC, 80 ms'lik her bloğu dört adet 20 ms'lik kareye ayırarak tarar. Konuşma öncesindeki son 240 ms ve konuşma sonrasındaki 160 ms korunur.
+- Kesilme olursa `config/settings.py` içindeki `SPEECH_END_SILENCE_MS` değerini 720'den 900'e çıkarıp aynı örnekleri dene. 20'nin katlarını kullan. Eşik arttıkça bekleme süresi de artar.
+- Kesintisiz kayıt tamponu varsayılan olarak 30 saniyeyle sınırlı. Süre sınırında veya mikrofon taşmasında eksik istek işlenmez. Yeniden uyandırıp daha kısa bir istek ver.
+- Whisper ve Kokoro ilk kullanımda yüklenir, çıkışa kadar bellekte kalır. Oturum geçmişi yalnızca başarıyla seslendirilen çiftleri içerir. "Bye BIMO" ile çıkışta ve tek seferlik SPACE isteği sonrasında temizlenir.
+- Terminalde konuşma metni varsayılan olarak gizlidir. Metni görmek için `--show-text` kullan. Teşhis amacıyla yalnızca `[TIMING]` satırlarını paylaş. Kişisel ses kayıtlarını depoya ekleme.
