@@ -12,6 +12,7 @@ from config.settings import (
     SPEECH_END_SILENCE_MS,
     SPEECH_MIN_VOICED_MS,
     SPEECH_PRE_ROLL_MS,
+    SPEECH_START_GAP_MS,
     SPEECH_TAIL_MS,
 )
 
@@ -44,6 +45,8 @@ class TurnBuffer:
             raise ValueError("Check the end silence and retained tail durations")
         if any(ms % FRAME_MS or ms < 0 for ms in (SPEECH_PRE_ROLL_MS, SPEECH_TAIL_MS)):
             raise ValueError("Pre-roll and tail must be non-negative multiples of 20 ms")
+        if any(ms <= 0 or ms % FRAME_MS for ms in (SPEECH_MIN_VOICED_MS, SPEECH_START_GAP_MS)):
+            raise ValueError("Speech onset thresholds must be positive multiples of 20 ms")
         if end_ms + SPEECH_MIN_VOICED_MS + SPEECH_PRE_ROLL_MS >= AUDIO_MAX_SECONDS * 1000:
             raise ValueError("The silence threshold must fit inside the recording limit")
         self.vad = vad
@@ -72,15 +75,16 @@ class TurnBuffer:
                 self.quiet_ms = 0
             else:
                 self.quiet_ms += FRAME_MS
+                # Do not let separated clicks add up to a request. Keep the
+                # pre-roll in case the next word starts in this same block.
+                if (self.voiced_ms < SPEECH_MIN_VOICED_MS
+                        and self.quiet_ms >= min(SPEECH_START_GAP_MS, self.end_ms)):
+                    self.pre_roll.extend(self.frames)
+                    self.frames.clear()
+                    self.voiced_ms = self.quiet_ms = 0
 
         # Decide at a block boundary so speech resuming in this block wins.
         if self.quiet_ms >= self.end_ms:
-            if self.voiced_ms < SPEECH_MIN_VOICED_MS:
-                # A brief click shouldn't trigger Whisper or discard the next onset.
-                self.pre_roll.extend(self.frames)
-                self.frames.clear()
-                self.voiced_ms = self.quiet_ms = 0
-                return None
             trim = (self.quiet_ms - SPEECH_TAIL_MS) // FRAME_MS
             keep = len(self.frames) - trim
             audio = np.concatenate(self.frames[:keep])

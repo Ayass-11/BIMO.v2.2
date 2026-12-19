@@ -25,6 +25,7 @@ FFmpeg'in `flite` filtresi varsa aşağıdaki komutlar bilgisayarın kendi üret
 ```bash
 ffmpeg -hide_banner -filters | grep flite
 python3 -m tools.compare_turns
+python3 -m tools.check_onsets
 ```
 
 Dört yapay ses, üç konuşma biçimi ve dört başlangıç konumu toplam 48 örnek verir. Örnekler kısa bir yanıt, uzun bir cümle ve ortasında 600 ms duraklama olan bir istektir. Son testte 60 saniyelik dijital sessizlik kullanılır.
@@ -38,6 +39,8 @@ Aynı örnekler önce [eski döngünün](https://github.com/Ayass-11/BIMO.v2.2/b
 
 Referans koşusu Python 3.12, FFmpeg 7.1.6 ve webrtcvad-wheels 2.0.14.post1 (mod 1) ile yapıldı. Yeni döngü sessizlikte hiç tetiklenmedi. Gerçek mikrofon, ortam gürültüsü ve model çıkarım süreleri bu deneyin dışında. Özellikle uzun düşünme araları ve hoparlör yankısı için gerçek cihaz testi gerekir.
 
+`check_onsets` kısa tıkırtıları, aralıklı çift tıklamaları, sabit gürültüyü ve farklı seviyelerde kısa İngilizce yanıtları dener. Referans koşusunda 247 gürültü örneğinin hiçbiri Whisper'a gönderilecek bir kayıt üretmedi. 528 konuşma örneğinin her biri tek kayıt üretti. Bu test yalnızca kayıt sayısını ölçer. Sözcüklerin doğru yazıya döküldüğünü veya gerçek mikrofonun aynı sonucu vereceğini göstermez.
+
 ## Gerçek cihazda ölç
 
 İlk kurulum, [README](../README.md) içindeki sistem bağımlılıklarını, çalışan Ollama hizmetini ve model indirmelerini gerektirir. Proje kökünde, etkin sanal ortamda çalıştır.
@@ -45,11 +48,13 @@ Referans koşusu Python 3.12, FFmpeg 7.1.6 ve webrtcvad-wheels 2.0.14.post1 (mod
 ```bash
 python3 -m pip install -r requirements.txt
 python3 -m pip check
-python3 -m unittest tests.test_wake_word -v
-python3 -m app.main
+python3 -m unittest tests.test_wake_word tests.test_startup -v
+python3 -m app.main --warmup
 ```
 
-openWakeWord 0.4.0 gereken ONNX özellik çıkarıcılarını içerir. "Hey BIMO" ve "Bye BIMO" modelleri depodadır. Önceki kurulum `download_models` hatasında durduysa ve bu sürüm zaten kuruluysa dalı güncelle, mevcut sanal ortamı etkinleştir ve doğrudan teste geç.
+openWakeWord 0.4.0 gereken ONNX özellik çıkarıcılarını içerir. "Hey BIMO" ve "Bye BIMO" modelleri depodadır. Önceki kurulum `download_models` hatasında durduysa dalı güncelle ve yukarıdaki komutları mevcut sanal ortamda çalıştır.
+
+`--warmup` mikrofon açılmadan Whisper'ı yükler ve Kokoro ile kısa bir ses kontrolü yapar. Bu cümle sohbet geçmişine ve süre ölçümlerine girmez. `[BIMO] Ready.` yazısını bekle. Başlangıçta `torch.jit` modülünde `script` bulunamadığına dair bir hata görürsen etkin sanal ortamda yukarıdaki kurulum komutlarını yeniden çalıştır. Python 3.11 ve 3.12 için bu dal PyTorch 2.15 kullanır.
 
 1. "Hey BIMO" dedikten hemen sonra "What is two plus two?" de. İlk yanıt model yükleme süresini içerebilir.
 2. Yanıt bittiğinde beklemeden "Add one to that" de. Önceki sonucu hatırlayıp hatırlamadığını ve ilk kelimeyi duyup duymadığını kontrol et.
@@ -74,6 +79,7 @@ Oynatma isteğinin kabul edilmesi ile fiziksel hoparlörden ses gelmesi arasınd
 ### Ayarlar ve sınırlar
 
 - WebRTC, 80 ms'lik her bloğu dört adet 20 ms'lik kareye ayırarak tarar. Konuşma öncesindeki son 240 ms ve konuşma sonrasındaki 160 ms korunur.
+- WebRTC'nin konuşma olarak işaretlediği süre 220 ms'ye ulaşmadan 120 ms sessizlik olursa sayaç sıfırlanır. Böylece ayrı tıkırtılar birikmez. Çok kısa yanıtlar kaçıyorsa `SPEECH_MIN_VOICED_MS` değerini 20 ms adımlarla düşürüp tekrar dene. SPACE ile kayıt bu eşikten bağımsızdır.
 - Kesilme olursa `config/settings.py` içindeki `SPEECH_END_SILENCE_MS` değerini 720'den 900'e çıkarıp aynı örnekleri dene. 20'nin katlarını kullan. Eşik arttıkça bekleme süresi de artar.
 - Kesintisiz kayıt tamponu varsayılan olarak 30 saniyeyle sınırlı. Süre sınırında veya mikrofon taşmasında eksik istek işlenmez. Yeniden uyandırıp daha kısa bir istek ver.
 - Whisper ve Kokoro ilk kullanımda yüklenir, çıkışa kadar bellekte kalır. Oturum geçmişi yalnızca başarıyla seslendirilen çiftleri içerir. "Bye BIMO" ile çıkışta ve tek seferlik SPACE isteği sonrasında temizlenir.

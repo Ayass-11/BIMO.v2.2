@@ -13,7 +13,7 @@ class TTS:
         from kokoro import KPipeline
 
         print("[TTS] Loading Kokoro pipeline...")
-        return KPipeline(lang_code=TTS_LANG)
+        return KPipeline(lang_code=TTS_LANG, repo_id="hexgrad/Kokoro-82M")
 
     def speak(self, text: str) -> float:
         """Block through playback and return when the first play request succeeded."""

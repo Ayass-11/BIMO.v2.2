@@ -166,7 +166,7 @@ class PipelineTests(unittest.TestCase):
         silent = np.zeros((1280, 1), np.int16)
         signal = np.ones_like(silent)
         # Wake with no gap, first sentence, next sentence, then Bye.
-        sentence = [signal] + [silent] * math.ceil(SPEECH_END_SILENCE_MS / 80)
+        sentence = [signal] * 3 + [silent] * math.ceil(SPEECH_END_SILENCE_MS / 80)
         inputs = iter([[silent] + sentence, sentence, [silent]])
 
         def input_stream(**kwargs):

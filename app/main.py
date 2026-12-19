@@ -11,12 +11,18 @@ def main():
     parser = argparse.ArgumentParser(description="Run BIMO locally.")
     parser.add_argument("--show-text", action="store_true",
                         help="Print transcripts and responses to this terminal.")
+    parser.add_argument("--warmup", action="store_true",
+                        help="Load Whisper and play a Kokoro sound check before listening.")
     args = parser.parse_args()
     from app.wake_word import WakeWord
 
     wake = WakeWord()
-    # Whisper and Kokoro load on first use and stay available across sessions.
-    controller = Controller(STT(), LLM(), TTS(), show_text=args.show_text)
+    stt, tts = STT(), TTS()
+    controller = Controller(stt, LLM(), tts, show_text=args.show_text)
+    if args.warmup:
+        # Use the same instances as the conversation. No microphone or user text yet.
+        _ = stt.model
+        tts.speak("Sound check. Bimo is ready.")
     print("[BIMO] Ready.")
     try:
         while True:

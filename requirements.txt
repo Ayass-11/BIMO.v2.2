@@ -1,7 +1,10 @@
 faster-whisper
 ollama
-kokoro
-misaki[en]
+kokoro==0.9.4
+misaki[en]==0.9.4
+# spaCy's curated-transformers plugin still imports torch.jit.script (removed in 2.16).
+torch>=2.15,<2.16; python_version >= "3.11"
+torch<2.16; python_version < "3.11"
 sounddevice
 numpy
 pynput

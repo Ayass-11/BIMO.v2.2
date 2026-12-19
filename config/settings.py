@@ -21,7 +21,8 @@ AUDIO_CHANNELS = 1
 AUDIO_MIN_SECONDS = 0.5  # manual push-to-talk
 AUDIO_MAX_SECONDS = 30  # discard overlong requests, never act on a fragment
 SPEECH_PRE_ROLL_MS = 240
-SPEECH_MIN_VOICED_MS = 80
+SPEECH_MIN_VOICED_MS = 220  # WebRTC can flag a brief click for over 100 ms
+SPEECH_START_GAP_MS = 120  # reset weak starts only, never interrupt confirmed speech
 SPEECH_END_SILENCE_MS = 720
 SPEECH_TAIL_MS = 160  # keep a little audio after the last voiced frame
 

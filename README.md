@@ -57,7 +57,7 @@ The application separates input handling, session management, speech recognition
 ### Requirements
 
 - Linux environment (developed on Linux Mint)
-- Python 3.10+ and `venv`
+- Python 3.10–3.12 and `venv` (tested on Python 3.12)
 - Working microphone and audio output
 - [Ollama](https://ollama.com/) installed and running
 - Internet access for the **initial** installation and model downloads
@@ -81,8 +81,11 @@ Use a fresh environment on this branch. The older `webrtcvad` package and `webrt
 ### 3. Install Python dependencies
 
 ```bash
-pip install -r requirements.txt
+python3 -m pip install -r requirements.txt
+python3 -m pip check
 ```
+
+Re-run these commands in the active virtual environment after updating an older checkout. The spaCy plugin loaded by Kokoro requires `torch.jit.script`, which [PyTorch 2.16 removed](https://github.com/pytorch/pytorch/releases/tag/v2.16.0). The requirements select PyTorch 2.15 on Python 3.11 and 3.12.
 
 ### 4. Install Linux audio/speech dependencies
 
@@ -110,7 +113,9 @@ From the repository root:
 python3 -m app.main
 ```
 
-BIMO hides transcripts and responses in its normal terminal output. Use `python3 -m app.main --show-text` to display them. Press **Ctrl+C** to stop and see the time to first playback for the first successful turn and the median for up to 100 subsequent turns.
+For a sound check, run `python3 -m app.main --warmup`. BIMO loads Whisper, plays a fixed sentence through Kokoro, then opens the microphone. Wait for `[BIMO] Ready.` before saying “Hey BIMO”. The sound check uses no chat history and makes no request to Ollama.
+
+BIMO hides transcripts and responses in its normal terminal output. Add `--show-text` to display them. Press **Ctrl+C** to stop and see the time to first playback for the first successful turn and the median for up to 100 subsequent turns.
 
 ## Usage
 
