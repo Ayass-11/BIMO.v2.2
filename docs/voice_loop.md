@@ -69,7 +69,24 @@ Sesli oturumda "What would you do if I gave you tiny robot arms?" diye sor. Yan�
 
 - "No jokes" tek başına söylendiğinde BIMO şakaları kapatır. "Jokes are fine" ile tekrar açabilirsin. Bu iki komutun kısa yanıtları yereldir, Ollama'ya istek göndermez. Hız karşılaştırmasına bu turları dahil etme.
 - BIMO, son dört turdaki açık olumlu tepkilerine göre daha rahat şakalaşabilir. Ciddi konuları ve daha ince ipuçlarını mevcut sohbetten dil modeli yorumlar. Her yanıtta aynı davranışı göstermesi garanti edilmez.
-- "Bye BIMO" ile oturum bittiğinde konuşma geçmişi ve mizah tercihi sıfırlanır. Kişisel bir profil dosyası oluşturulmaz.
+- "Bye BIMO" ile oturum bittiğinde sohbet geçmişi, bekleyen kayıt sorusu ve geçici şaka ayarı sıfırlanır. Önceden onaylanan notlar ve genel üslup eğilimleri kalır.
+
+### Yerel hafızayı sına
+
+1. "Hey BIMO" ile oturumu aç. "Remember that my favorite color is blue" de. BIMO duyduğu bilgiyi sesli tekrarlayacak. Doğruysa bir sonraki yanıtta 60 saniye içinde "Save it" de. "Cancel" kaydı iptal eder. "Yes" tek başına yeterli değildir.
+2. "Bye BIMO" de. Uygulamayı Ctrl+C ile kapatıp tekrar aç. "What is my favorite color?" diye sor. Rengi kendi yanıtında söylemeden hatırlayıp hatırlamadığını kontrol et.
+3. "My favorite color is green" de. BIMO değişikliği onaylamanı istediğinde "Cancel" de. Önceki değer kalmalı.
+4. Uygulamayı durdur. `python3 -m app.main --memories` ile notları incele. Test notunun numarası 1 ise `python3 -m app.main --forget 1` ile kaldır. Numarayı listeden kontrol et.
+
+Kısa bir tanışma, favori veya proje cümlesi de onay sorusunu tetikleyebilir. Diğer bilgiler için "Remember that…" kullan. SPACE tek seferliktir. İki aşamalı kayıt için sesli oturum gerekir. BIMO, onaylı notlar arasından kelime ve konu eşleşmesine göre en fazla üç tanesini yerel modele verir. Eşleşme ve model yanıtı kusursuz değildir.
+
+BIMO konuşma uzunluğunu, gündelik ifadeleri ve şakalara açık tepkileri üç sayısal puanla izler. Birkaç kısa cümle veya "I prefer short answers" gibi açık bir istek tercihleri etkileyebilir. Ham ses ve tam konuşma dökümü bu veritabanına yazılmaz. `--reset-style` sadece puanları sıfırlar. `--clear-memory` notları da silmek için terminalde `DELETE` onayı ister.
+
+Veri dosyası Linux kullanıcı hesabının altında `~/.local/share/bimo/memory.sqlite3` konumundadır. Dosya şifrelenmez. Ses sahibi doğrulanmadığından yakınındaki kişiler de notları etkileyebilir veya yanıtları duyabilir. Başkaları varken `python3 -m app.main --private` ile başlat. Bu mod profil dosyasını okumaz ve değiştirmez. `--show-text` açılırsa konuşmalar terminal geçmişinde görünebilir.
+
+### İsteğe bağlı model karşılaştırması
+
+Llama varsayılan olarak kalır. İstersen `ollama pull qwen3.5:4b` ile ikinci modeli bir kez indir. `python3 -m tools.compare_models` iki modele de aynı örnek sohbeti gönderir. Kişisel notlarını ve mikrofonu kullanmaz. Model yükleme süresini dışarıda bırakır, metin yanıtlarının süresini ölçer. Yanıtları doğruluk, üslup ve bağlam açısından da karşılaştır. Alternatifi sesli denemek için `python3 -m app.main --model qwen3.5:4b --warmup` kullan. Seçim yalnızca o çalıştırmada geçerlidir.
 
 ### Süreleri oku
 

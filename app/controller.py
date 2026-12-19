@@ -51,6 +51,7 @@ class Controller:
             text = self.stt.transcribe(recording.audio)
             transcribed = perf_counter()
             if not text or not text.strip():
+                self.llm.cancel_proposal()
                 print("[BIMO] No speech detected.")
                 return None
             if self.show_text:
@@ -59,7 +60,7 @@ class Controller:
             stage = "LLM"
             self.state = BIMOState.THINKING
             thinking = perf_counter()
-            response = self.llm.respond(text)
+            response = self.llm.respond(text, manual=recording.manual)
             generated = perf_counter()
             if not response or not response.strip():
                 print("[BIMO] Empty response.")
@@ -89,6 +90,7 @@ class Controller:
             return timing
         except Exception as error:
             # Exception messages from providers can include the original request.
+            self.llm.cancel_proposal()
             print(f"[ERROR][{stage}] {type(error).__name__}")
             return None
         finally:

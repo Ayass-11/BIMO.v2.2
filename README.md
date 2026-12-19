@@ -12,6 +12,7 @@ BIMO is a personal project focused on building a modular voice interaction syste
 - **Speech and silence detection:** Uses WebRTC Voice Activity Detection (VAD) to detect speech and identify pauses.
 - **Local speech-to-speech pipeline:** Transcribes speech, generates a response, and speaks it aloud.
 - **Session-based conversation history:** Keeps recent messages in context during an active session (not saved across restarts).
+- **Local memory:** Learns three style scores across sessions. Personal notes require a separate spoken confirmation. Use `--private` to skip both reading and writing saved memory.
 - **Adaptive conversation style:** Starts with gentle humor and can match friendly banter as the conversation develops. Serious topics and requests for quiet take priority.
 - **Configurable behavior:** Model, language, voice, audio, and wake-word settings are managed in `config/settings.py`.
 
@@ -25,8 +26,8 @@ The [voice loop test guide](docs/voice_loop.md) covers local setup, an offline c
 | --- | --- | --- |
 | Programming language | Python | Application logic and orchestration |
 | Speech-to-text | faster-whisper (Whisper) | Transcribes microphone input |
-| Language model | Llama 3.1 8B via Ollama | Generates conversational responses locally |
-| Text-to-speech | Kokoro TTS | Produces spoken responses |
+| Language model | Llama 3.1 8B by default, optional Qwen 3.5 4B | Generates responses via local Ollama |
+| Text-to-speech | Kokoro TTS, Heart | Produces spoken responses |
 | Wake-word detection | openWakeWord | Detects "Hey BIMO" and "Bye BIMO" |
 | Voice activity detection | WebRTC VAD | Detects speech and silence |
 | Audio and input | sounddevice, NumPy, pynput | Audio capture/playback and keyboard input |
@@ -129,7 +130,37 @@ BIMO hides transcripts and responses in its normal terminal output. Add `--show-
 | End the session | Say **"Bye BIMO"** |
 | Send one manual voice request | Hold **SPACE**, speak, and release |
 
-These two phrases have local spoken acknowledgments. Other replies come from the same Ollama model. BIMO uses the current conversation to guide its tone. A clear reaction like "That was funny" gives it more room to tease for the next few turns. Ending the session clears this feedback and the humor setting. BIMO does not save a personality profile or train the model.
+The humor switches have local spoken acknowledgments. Ending the session clears the conversation, pending note and temporary humor setting. The style scores and approved notes survive restarts.
+
+## Local memory
+
+Say **“Remember that my favorite color is blue.”** in a hands-free session. BIMO reads back the proposed note. Say **“Save it”** as your next reply within 60 seconds, or **“Cancel”**. A plain “yes” does not approve anything. BIMO can also offer to save short introductions, favorite things and a current project. A later change to a named preference requires fresh approval. Push-to-talk cannot approve a note.
+
+Only confirmed notes and three bounded scores for brevity, casual language and humor go into the database. The scores use simple patterns in completed turns. No model training or second model call is involved. BIMO may include a confirmed name and matching notes in the local model request, up to three notes total. Keyword matching can miss paraphrases. The store holds at most 80 notes of 160 characters each.
+
+The Linux file `~/.local/share/bimo/memory.sqlite3` is outside the repository. The directory and file use owner-only permissions (0700 and 0600). The database is unencrypted. There is no speaker verification. Other people near the microphone may trigger or hear personal responses, so use private mode around others. Avoid secrets. `--show-text` also exposes speech in terminal scrollback.
+
+| Command | Effect |
+| --- | --- |
+| `python3 -m app.main --private` | Run without accessing the profile. Current-session chat still works. |
+| `python3 -m app.main --memories` | Show approved notes, IDs and style scores in the terminal. |
+| `python3 -m app.main --forget 3` | Delete note 3. Use an ID from your list. |
+| `python3 -m app.main --reset-style` | Reset style scores and keep notes. |
+| `python3 -m app.main --clear-memory` | Clear both after typing `DELETE`. |
+
+Management commands exit without opening the microphone. End the active conversation before deleting notes so previous spoken replies also leave session context.
+
+## Optional model comparison
+
+Llama stays the default. To compare it with [Qwen 3.5 4B](https://ollama.com/library/qwen3.5:4b), install the alternative once. The comparison uses fixed prompts and no personal notes, microphones or audio models.
+
+```bash
+ollama pull qwen3.5:4b
+python3 -m tools.compare_models
+python3 -m app.main --model qwen3.5:4b --warmup
+```
+
+The tool prints each answer and elapsed time after one warm-up per model. It measures a complete text response, excluding voice capture and playback. Compare tone and correctness too. Qwen runs with `think=False` for speech. The selection applies only to that run.
 
 ## Project structure
 
@@ -144,6 +175,8 @@ BIMO.v2.2/
 │   ├── controller.py     # STT -> LLM -> TTS orchestration
 │   ├── stt.py            # Speech-to-text
 │   ├── llm.py            # Local LLM and session history
+│   ├── memory.py         # SQLite notes and bounded style scores
+│   ├── recall.py         # Spoken consent and note proposals
 │   ├── personality.py    # Spoken style and humor controls
 │   ├── tts.py            # Speech synthesis
 │   └── state.py          # Application states
@@ -161,6 +194,6 @@ BIMO.v2.2/
 
 **Available in the current code:** local voice conversation, wake-word activation, push-to-talk, voice activity detection, session ending by voice, and in-session conversation context.
 
-**Planned / under development:** improved conversational flow, more flexible personality customization, and persistent memory across sessions. Multilingual support, vision, web access, and computer control are **not** part of the current working version.
+**Planned / under development:** improved conversational flow, more flexible personality customization and speaker verification. Multilingual support, vision, web access, and computer control are **not** part of the current working version.
 
 BIMO is an evolving personal learning and development project, not a production-ready assistant.

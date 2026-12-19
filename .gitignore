@@ -9,6 +9,10 @@ __pycache__/
 logs/
 *.log
 
+# The runtime database lives outside this repository. Ignore accidental copies.
+memory.sqlite3
+memory.sqlite3-*
+
 # Kendi sesinden alınan örnekler (kişisel veri)
 data/wakeword/
 

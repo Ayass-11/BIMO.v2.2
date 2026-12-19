@@ -1,5 +1,6 @@
 # Model
 LLM_MODEL = "llama3.1:8b"
+LOCAL_MODELS = ("llama3.1:8b", "qwen3.5:4b")
 LLM_HOST = "http://localhost:11434"
 LLM_MAX_HISTORY = 20
 
