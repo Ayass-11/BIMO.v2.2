@@ -63,6 +63,14 @@ openWakeWord 0.4.0 gereken ONNX özellik çıkarıcılarını içerir. "Hey BIMO
 5. Kulaklıkla ve hoparlörle en az onar tur karşılaştır. BIMO kendi sesine cevap verirse, kelime kaçırırsa veya cümleyi bölerse sürelerin yanına bunu da not et.
 6. Ctrl+C ile çık. İlk başarılı turun ve sonraki en fazla 100 turun süreleri ayrı gösterilir. Kısa denemelerden kesin performans sonucu çıkarma.
 
+### Sohbet tonunu dene
+
+Sesli oturumda "What would you do if I gave you tiny robot arms?" diye sor. Yanıt eğlenceliyse "That was funny" de ve "I just spent an hour fixing a typo" diye devam et. BIMO'nun şakalaşabileceği bir ortam oluşur. Sonra "I'm tired. I just need a quiet minute" de. Beklenen davranış kısa bir yanıtla sana alan tanımasıdır.
+
+- "No jokes" tek başına söylendiğinde BIMO şakaları kapatır. "Jokes are fine" ile tekrar açabilirsin. Bu iki komutun kısa yanıtları yereldir, Ollama'ya istek göndermez. Hız karşılaştırmasına bu turları dahil etme.
+- BIMO, son dört turdaki açık olumlu tepkilerine göre daha rahat şakalaşabilir. Ciddi konuları ve daha ince ipuçlarını mevcut sohbetten dil modeli yorumlar. Her yanıtta aynı davranışı göstermesi garanti edilmez.
+- "Bye BIMO" ile oturum bittiğinde konuşma geçmişi ve mizah tercihi sıfırlanır. Kişisel bir profil dosyası oluşturulmaz.
+
 ### Süreleri oku
 
 | Alan | Ne ölçüyor? |

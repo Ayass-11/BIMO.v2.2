@@ -12,6 +12,7 @@ BIMO is a personal project focused on building a modular voice interaction syste
 - **Speech and silence detection:** Uses WebRTC Voice Activity Detection (VAD) to detect speech and identify pauses.
 - **Local speech-to-speech pipeline:** Transcribes speech, generates a response, and speaks it aloud.
 - **Session-based conversation history:** Keeps recent messages in context during an active session (not saved across restarts).
+- **Adaptive conversation style:** Starts with gentle humor and can match friendly banter as the conversation develops. Serious topics and requests for quiet take priority.
 - **Configurable behavior:** Model, language, voice, audio, and wake-word settings are managed in `config/settings.py`.
 
 The current implementation is focused on **English** conversations.
@@ -123,8 +124,12 @@ BIMO hides transcripts and responses in its normal terminal output. Add `--show-
 | --- | --- |
 | Start a hands-free session | Say **"Hey BIMO"** |
 | Speak during the session | Talk normally; speech/silence detection handles turns |
+| Ask for a serious tone until you switch back | Say **"No jokes"** on its own |
+| Allow humor again | Say **"Jokes are fine"** on its own |
 | End the session | Say **"Bye BIMO"** |
 | Send one manual voice request | Hold **SPACE**, speak, and release |
+
+These two phrases have local spoken acknowledgments. Other replies come from the same Ollama model. BIMO uses the current conversation to guide its tone. A clear reaction like "That was funny" gives it more room to tease for the next few turns. Ending the session clears this feedback and the humor setting. BIMO does not save a personality profile or train the model.
 
 ## Project structure
 
@@ -139,6 +144,7 @@ BIMO.v2.2/
 │   ├── controller.py     # STT -> LLM -> TTS orchestration
 │   ├── stt.py            # Speech-to-text
 │   ├── llm.py            # Local LLM and session history
+│   ├── personality.py    # Spoken style and humor controls
 │   ├── tts.py            # Speech synthesis
 │   └── state.py          # Application states
 ├── config/
