@@ -10,7 +10,7 @@ STT_COMPUTE_TYPE = "int8"
 STT_LANGUAGE = "en"
 
 # TTS
-TTS_VOICE = "am_michael"
+TTS_VOICE = "af_heart"
 TTS_SPEED = 1.1
 TTS_LANG = "a"
 TTS_SAMPLE_RATE = 24000
