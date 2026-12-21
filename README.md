@@ -12,7 +12,7 @@ BIMO is a personal project focused on building a modular voice interaction syste
 - **Speech and silence detection:** Uses WebRTC Voice Activity Detection (VAD) to detect speech and identify pauses.
 - **Local speech-to-speech pipeline:** Transcribes speech, generates a response, and speaks it aloud.
 - **Session-based conversation history:** Keeps recent messages in context during an active session (not saved across restarts).
-- **Local memory:** Learns your conversational style and picks up everyday preferences as you talk. Review or remove notes with `--review`. Use `--private` to skip both reading and writing saved memory.
+- **Local memory:** Learns your conversational style and picks up everyday preferences, projects and plans as you talk. Review or remove notes with `--review`. Use `--private` to skip both reading and writing saved memory.
 - **Adaptive conversation style:** Starts with gentle humor and can match friendly banter as the conversation develops. Serious topics and requests for quiet take priority.
 - **Configurable behavior:** Model, language, voice, audio, and wake-word settings are managed in `config/settings.py`.
 
@@ -136,7 +136,11 @@ The humor switches have local spoken acknowledgments. Ending the session clears 
 
 Talk normally. For example, “I love climbing, but I'm terrible at it” can leave one note, `I enjoy climbing`. BIMO continues the conversation without asking for a command. You can use hands-free mode or SPACE. A note is written only after successful playback.
 
-Automatic memory uses a limited English vocabulary for hobbies, sports, games, music, programming languages, colors and a few foods and drinks. It recognizes clear first-person preferences locally. For some habitual phrases such as “After class I usually go sailing”, the existing Ollama request also picks a mentioned interest or skips it. There is no second model call. Only entries built from the fixed vocabulary can be saved automatically. Names, addresses, health details, project descriptions, recordings and full transcripts are excluded. Recognition can miss a preference or get one wrong.
+“I'm making a game in Godot, and I want to add multiplayer” can produce two notes in one turn. The panel labels current work as **Çalışma** and future goals as **Plan**. In a new session, try “What am I working on?” and “What are my plans?” A matching goal can become current work in the same row. BIMO also recognizes short answers in context, such as “A game in Godot” right after BIMO asks what you are building.
+
+Automatic memory recognizes a limited English vocabulary for projects, features, tools, study goals, hobbies, sports, games, music and everyday preferences. It uses known phrases to build a summary. For some indirect descriptions the same Ollama request can choose one of the summaries supported by the current message, or skip it. No extra model call is needed. Free-form model output, project titles, names, deadlines, addresses, health details, recordings and full transcripts are excluded from automatic notes. Plans are notes only. BIMO can miss a description, merge similar projects or keep an outdated goal.
+
+Run `python3 -m app.main --memory-debug` to see counts without displaying your speech. Check for `Memory: auto` on startup. Before a response, `recalled` counts notes supplied to the model and `candidates` counts possible notes. After playback, `selected` counts chosen notes and `saved` counts inserts or updates. A repeated note can show `selected=1 saved=0`. A full profile, a protected note or a deletion during the turn can also prevent a write.
 
 Open a second terminal in the project with the same Python environment and run `python3 -m app.main --review`. The list refreshes while BIMO runs. Select a note with **↑/↓**, press **D**, then **Enter** to delete or **Esc** to cancel. **Q** closes the panel. Deleting a note clears the active chat history before the next model request. A reply already in progress may finish. Mentioning the preference again in a later turn can teach it again.
 
@@ -182,7 +186,8 @@ BIMO.v2.2/
 │   ├── stt.py            # Speech-to-text
 │   ├── llm.py            # Local LLM and session history
 │   ├── memory.py         # SQLite notes and bounded style scores
-│   ├── learning.py       # Everyday preferences and bounded interest selection
+│   ├── learning.py       # Everyday preferences and bounded note selection
+│   ├── activities.py     # Current projects, work and future goals
 │   ├── recall.py         # Management requests and optional spoken consent
 │   ├── review.py         # Live local memory panel
 │   ├── personality.py    # Spoken style and humor controls

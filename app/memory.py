@@ -48,11 +48,21 @@ class Note:
     text: str
     automatic: bool = False
 
+    @property
+    def source(self) -> str:
+        if not self.automatic:
+            return "Onaylı"
+        if self.topic.startswith("activity:"):
+            return "Plan" if "plan" in categories(self.topic, self.text) else "Çalışma"
+        return "Otomatik"
+
 
 _ALIASES = {
     "colour": "color", "movies": "movie", "films": "movie", "film": "movie",
     "games": "game", "sports": "sport", "hobbies": "hobby", "interests": "hobby", "studying": "study",
     "studies": "study", "projects": "project", "working": "work", "building": "work",
+    "plans": "plan", "planning": "plan", "goals": "goal", "learning": "learn",
+    "making": "work", "developing": "work",
 }
 
 
@@ -68,6 +78,9 @@ def _terms(text: str) -> set[str]:
 
 def relevant(notes: list[Note], question: str) -> list[str]:
     terms = _terms(question)
+    if re.search(r"\b(?:what (?:am i|are we) going to|what do (?:i|we) want to|next (?:project|step))\b",
+                 question, re.I):
+        terms.add("plan")
     preferences = re.search(r"\bwhat (?:do i (?:like|love|enjoy)|are my favorites)\b", question, re.I)
     ranked = []
     for note in notes:
@@ -78,7 +91,13 @@ def relevant(notes: list[Note], question: str) -> list[str]:
         if note.topic == "project" and terms & {"work", "project"}:
             score += 1
         if note.automatic:
-            score += len(terms & categories(note.topic))
+            tags = categories(note.topic, note.text)
+            if note.topic.startswith("activity:"):
+                # "I plan to work on..." is a plan even though it contains "work".
+                score = len((terms - {"plan", "work", "project", "goal"}) & _terms(note.text))
+                if "plan" in terms and "plan" in tags:
+                    score += 2
+            score += len(terms & tags)
         if (preferences or ("hobby" in terms and not note.automatic)) and re.match(
                 r"i (like|love|enjoy)\b|my hobbies|my hobby", note.text, re.I):
             score += 1

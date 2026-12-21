@@ -38,6 +38,8 @@ def main():
     parser = argparse.ArgumentParser(description="Run BIMO locally.")
     parser.add_argument("--show-text", action="store_true",
                         help="Print transcripts and responses to this terminal.")
+    parser.add_argument("--memory-debug", action="store_true",
+                        help="Show automatic memory counts without printing conversation text.")
     parser.add_argument("--warmup", action="store_true",
                         help="Load Whisper and play a Kokoro sound check before listening.")
     parser.add_argument("--model", choices=LOCAL_MODELS, default=LLM_MODEL,
@@ -66,7 +68,8 @@ def main():
 
     wake = WakeWord()
     stt, tts = STT(), TTS()
-    llm = LLM(model=args.model, store=store, confirm_memory=args.confirm_memory)
+    llm = LLM(model=args.model, store=store, confirm_memory=args.confirm_memory,
+              memory_debug=args.memory_debug)
     controller = Controller(stt, llm, tts, show_text=args.show_text)
     mode = "off" if args.private else "confirm" if args.confirm_memory else "auto"
     print(f"[BIMO] Model: {args.model} | Memory: {mode}")

@@ -68,14 +68,14 @@ def _panel(screen, store):
         count = height - 14
         first = max(0, min(index - count // 2, len(rows) - count))
         for i, row in enumerate(rows[first:first + count], first):
-            label = "Otomatik" if row.automatic else "Onaylı"
-            text = f" {row.id:<5} {label:<11} {row.text}"
+            text = f" {row.id:<5} {row.source:<11} {row.text}"
             line(5 + i - first, text.ljust(width - 4), curses.A_REVERSE if i == index else 0)
         if current:
             for n, text in enumerate(wrap(current.text, width - 5)[:4]):
                 line(height - 9 + n, text)
         else:
-            line(5, "Henüz not yok. Sohbet ederken burası güncellenir.")
+            line(5, "Henüz not yok. Yeni notlar yanıt bitince görünür.")
+            line(6, "Tanı için BIMO'yu --memory-debug ile başlat.", curses.A_DIM)
         line(height - 5, f"Kısalık {style.brevity:+}    Samimiyet {style.casual:+}    Mizah {style.humor:+}",
              curses.A_DIM)
         if pending:

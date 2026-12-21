@@ -73,12 +73,16 @@ Sesli oturumda "What would you do if I gave you tiny robot arms?" diye sor. Yan�
 
 ### Yerel hafızayı sına
 
-1. BIMO çalışırken ikinci bir terminal aç. Proje klasöründe aynı sanal ortamı kullanarak `python3 -m app.main --review` komutunu çalıştır. Panel mikrofonu açmaz.
-2. "Hey BIMO" ile konuşmaya başla. "I love climbing, but I'm terrible at it" de. BIMO sohbeti sürdürür. Yanıtın sesi bittikten sonra panelde yalnızca "I enjoy climbing" notu görünmeli.
-3. "Bye BIMO" ile oturumu bitir. Yeni bir oturumda "What are my hobbies?" diye sor. BIMO ilgili notları yeni sohbette kullanabilir.
+1. BIMO'yu `python3 -m app.main --memory-debug` ile başlat. Başlangıçta `Memory: auto` yazdığını kontrol et. İkinci bir terminalde aynı proje klasörü ve sanal ortamı kullanarak `python3 -m app.main --review` çalıştır. Panel mikrofonu açmaz.
+2. "Hey BIMO" ile konuşmaya başla. "I'm making a game in Godot, and I want to add multiplayer" de. Yanıtın sesi bittikten sonra **Çalışma** satırında Godot ile oyun yaptığın, **Plan** satırında çok oyunculu özellik eklemek istediğin görünmeli. BIMO "What are you working on?" diye sorduysa "A game in Godot" gibi kısa bir cevap da yeterli olabilir.
+3. "Bye BIMO" ile oturumu bitir. Yeni bir oturumda "What am I working on?" ve "What are my plans?" diye sor. Çalışma ve plan notlarının uygun soruda kullanıldığını kontrol et.
 4. Panelde ↑ ve ↓ ile notu seç. D tuşuna bas. Esc ile vazgeçebilir, Enter ile silebilirsin. Q paneli kapatır. Silme sırasında başlamış bir yanıt tamamlanabilir. BIMO bir sonraki model isteğinden önce açık sohbetin geçmişini temizler. Başka bir konuşmada aynı ilgiden tekrar söz edersen yeniden öğrenebilir.
 
-Varsayılan modda sesli onay gerekmez. SPACE ile konuşurken de otomatik kayıt çalışır. BIMO, İngilizce hobi, spor, oyun, müzik, programlama dili, renk ve bazı yiyecek ve içecek adlarını sınırlı bir listeden seçer. "After class I usually go sailing" gibi alışkanlık anlatan cümlelerde yerel model aynı yanıtta, cümlede geçen bir ilgi alanını seçebilir veya kaydı atlayabilir. Ad, adres, sağlık bilgisi ve proje açıklamaları otomatik notlara girmez. Sistem bazen yanlış seçim yapabilir veya bir tercihi kaçırabilir.
+#### Panel boş görünüyorsa
+
+`--memory-debug` konuşma metnini göstermeden sayıları yazdırır. `notes` kayıtlı not sayısı, `recalled` o turda modele iletilen not sayısıdır. `candidates` olası notları sayar. Yanıt seslendirildikten sonra `selected=2 saved=2` iki not seçilip yazıldığını gösterir. `selected=0` ise cümleden kayda uygun bir not çıkmamıştır. `selected=1 saved=0` aynı not zaten varsa, onaylı bir not korunuyorsa, hafıza doluysa veya o turda bir not silindiyse görülebilir. Ses tanıma ya da oynatma başarısız olduğunda not yazılmaz. Daha önceki konuşmalar saklanmadığından güncelleme geçmişi taramaz.
+
+Varsayılan modda sesli onay gerekmez. SPACE ile konuşurken de otomatik kayıt çalışır. BIMO, İngilizce proje türleri, kullanılan araçlar, özellikler, öğrenme hedefleri, hobiler ve gündelik tercihler için sınırlı bir sözlük kullanır. Dolaylı ifadelerde yerel model aynı istek içinde yalnızca cümledeki bilgiye dayanan seçenekler arasından seçim yapabilir veya kaydı atlayabilir. Özel proje adları, kişi adları, adresler, sağlık bilgileri ve tarihler otomatik nota eklenmez. Plan kaydı hatırlatıcı oluşturmaz. Benzer projeler tek notta birleşebilir. Aynı hedef üzerinde çalışmaya başladığını söylediğinde plan satırı güncellenebilir.
 
 "My favorite color is blue" deyip ardından "Actually, my favorite color is green" dediğinde otomatik renk notu güncellenir. Eski sürümde onayladığın notlar korunur. Otomatik kayıt onların üzerine yazamaz. `--memories` notları ve numaralarını bir kez listeler. `--forget 3` örneğin 3 numaralı notu siler. BIMO en fazla üç ilgili notu yerel modele verir.
 
