@@ -8,6 +8,8 @@ import re
 import sqlite3
 import stat
 
+from app.learning import categories
+
 
 MAX_NOTES = 80
 MAX_CHARS = 160
@@ -44,11 +46,12 @@ class Note:
     id: int
     topic: str
     text: str
+    automatic: bool = False
 
 
 _ALIASES = {
     "colour": "color", "movies": "movie", "films": "movie", "film": "movie",
-    "games": "game", "hobbies": "hobby", "interests": "hobby", "studying": "study",
+    "games": "game", "sports": "sport", "hobbies": "hobby", "interests": "hobby", "studying": "study",
     "studies": "study", "projects": "project", "working": "work", "building": "work",
 }
 
@@ -65,8 +68,7 @@ def _terms(text: str) -> set[str]:
 
 def relevant(notes: list[Note], question: str) -> list[str]:
     terms = _terms(question)
-    interests = "hobby" in terms or re.search(
-        r"\bwhat (?:do i (?:like|love|enjoy)(?: to do)?|are my favorites)\b", question, re.I)
+    preferences = re.search(r"\bwhat (?:do i (?:like|love|enjoy)|are my favorites)\b", question, re.I)
     ranked = []
     for note in notes:
         score = len(terms & _terms(note.text))
@@ -75,7 +77,10 @@ def relevant(notes: list[Note], question: str) -> list[str]:
             score = 2 if terms & {"name", "call", "nickname"} else 0.5
         if note.topic == "project" and terms & {"work", "project"}:
             score += 1
-        if interests and re.match(r"i (like|love|enjoy)\b|my hobbies|my hobby", note.text, re.I):
+        if note.automatic:
+            score += len(terms & categories(note.topic))
+        if (preferences or ("hobby" in terms and not note.automatic)) and re.match(
+                r"i (like|love|enjoy)\b|my hobbies|my hobby", note.text, re.I):
             score += 1
         if score:
             ranked.append((score, note.id, note.text))
@@ -108,16 +113,32 @@ class MemoryStore:
             db.execute("""CREATE TABLE IF NOT EXISTS style (
                 id INTEGER PRIMARY KEY CHECK (id=1), brevity INTEGER, casual INTEGER, humor INTEGER)""")
             db.execute("""CREATE TABLE IF NOT EXISTS notes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT UNIQUE, body TEXT NOT NULL)""")
+                id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT UNIQUE, body TEXT NOT NULL,
+                automatic INTEGER NOT NULL DEFAULT 0)""")
+            if "automatic" not in {r[1] for r in db.execute("PRAGMA table_info(notes)")}:
+                # Existing notes were explicitly approved. Preserve them and their IDs.
+                db.execute("ALTER TABLE notes ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0")
+            db.execute("CREATE TABLE IF NOT EXISTS resets (id INTEGER PRIMARY KEY, generation INTEGER)")
             yield db
 
-    def read(self) -> tuple[Style, list[Note]]:
+    @staticmethod
+    def _generation(db) -> int:
+        row = db.execute("SELECT generation FROM resets WHERE id=1").fetchone()
+        return row[0] if row else 0
+
+    def snapshot(self) -> tuple[Style, list[Note], int]:
         if not self.path.exists() and not self.path.is_symlink():
-            return Style(), []
+            return Style(), [], 0
         with self._db() as db:
+            db.execute("BEGIN")
             row = db.execute("SELECT brevity, casual, humor FROM style WHERE id=1").fetchone()
-            notes = [Note(*r) for r in db.execute("SELECT id, topic, body FROM notes ORDER BY id")]
-            return Style(*row) if row else Style(), notes
+            notes = [Note(i, topic, body, bool(auto)) for i, topic, body, auto in
+                     db.execute("SELECT id, topic, body, automatic FROM notes ORDER BY id")]
+            return Style(*row) if row else Style(), notes, self._generation(db)
+
+    def read(self) -> tuple[Style, list[Note]]:
+        style, notes, _ = self.snapshot()
+        return style, notes
 
     def observe(self, signal: Style):
         if signal == Style():
@@ -130,21 +151,39 @@ class MemoryStore:
                     humor=max(-8,min(8,humor+excluded.humor))""",
                        (signal.brevity, signal.casual, signal.humor))
 
-    def save(self, topic: str, text: str) -> bool:
+    def save(self, topic: str, text: str, *, learned_at: int | None = None) -> bool:
+        """Automatic writes must match the deletion generation at turn start."""
         if not 0 < len(text) <= MAX_CHARS or not text.isprintable():
             raise ValueError("Invalid note")
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT count(*) FROM notes").fetchone()[0] >= MAX_NOTES:
-                if not db.execute("SELECT 1 FROM notes WHERE topic=?", (topic,)).fetchone():
+            automatic = learned_at is not None
+            old = db.execute("SELECT body, automatic FROM notes WHERE topic=?", (topic,)).fetchone()
+            if automatic:
+                if self._generation(db) != learned_at or (old and not old[1]):
                     return False
-            db.execute("""INSERT INTO notes(topic, body) VALUES (?, ?)
-                ON CONFLICT(topic) DO UPDATE SET body=excluded.body""", (topic, text))
+                if (old and old[0] == text) or db.execute(
+                        "SELECT 1 FROM notes WHERE body=? COLLATE NOCASE", (text,)).fetchone():
+                    return False
+            if not old and db.execute("SELECT count(*) FROM notes").fetchone()[0] >= MAX_NOTES:
+                return False
+            db.execute("""INSERT INTO notes(topic, body, automatic) VALUES (?, ?, ?)
+                ON CONFLICT(topic) DO UPDATE SET body=excluded.body, automatic=excluded.automatic""",
+                       (topic, text, int(automatic)))
         return True
 
-    def forget(self, note_id: int) -> bool:
+    @staticmethod
+    def _invalidate(db):
+        db.execute("""INSERT INTO resets VALUES (1,1)
+            ON CONFLICT(id) DO UPDATE SET generation=generation+1""")
+
+    def forget(self, note_id: int, *, expected: str | None = None) -> bool:
         with self._db() as db:
-            return db.execute("DELETE FROM notes WHERE id=?", (note_id,)).rowcount == 1
+            deleted = db.execute("DELETE FROM notes WHERE id=? AND (? IS NULL OR body=?)",
+                                 (note_id, expected, expected)).rowcount
+            if deleted:
+                self._invalidate(db)
+            return bool(deleted)
 
     def reset_style(self):
         with self._db() as db:
@@ -154,3 +193,4 @@ class MemoryStore:
         with self._db() as db:
             db.execute("DELETE FROM notes")
             db.execute("DELETE FROM style")
+            self._invalidate(db)

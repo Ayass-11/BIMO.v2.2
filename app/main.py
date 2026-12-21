@@ -10,11 +10,16 @@ from config.settings import LLM_MODEL, LOCAL_MODELS
 
 
 def manage_memory(args, store):
-    if args.memories:
+    if args.review:
+        from app.review import review
+
+        review(store)
+    elif args.memories:
         style, notes = store.read()
         print(f"Local notes ({len(notes)})")
         for note in notes:
-            print(f"  {note.id}  {note.text}")
+            source = "auto" if note.automatic else "approved"
+            print(f"  {note.id}  [{source}] {note.text}")
         print(f"Style (-8 to 8): brevity={style.brevity}, casual={style.casual}, humor={style.humor}")
     elif args.forget is not None:
         print("Note removed." if store.forget(args.forget) else "No such note.")
@@ -40,13 +45,17 @@ def main():
     memory = parser.add_mutually_exclusive_group()
     memory.add_argument("--private", action="store_true",
                         help="Skip all saved memory reads and writes for this run.")
+    memory.add_argument("--confirm-memory", action="store_true",
+                        help="Use spoken confirmation instead of automatic note selection.")
+    memory.add_argument("--review", action="store_true",
+                        help="Review and remove notes in a live local terminal panel.")
     memory.add_argument("--memories", action="store_true", help="List saved notes and style scores.")
     memory.add_argument("--forget", type=int, metavar="ID", help="Remove one note by ID.")
     memory.add_argument("--reset-style", action="store_true", help="Reset learned style scores.")
     memory.add_argument("--clear-memory", action="store_true", help="Remove all notes and style after confirmation.")
     args = parser.parse_args()
     store = None if args.private else MemoryStore()
-    if args.memories or args.forget is not None or args.reset_style or args.clear_memory:
+    if args.review or args.memories or args.forget is not None or args.reset_style or args.clear_memory:
         try:
             manage_memory(args, store)
         except STORE_ERRORS:
@@ -57,8 +66,10 @@ def main():
 
     wake = WakeWord()
     stt, tts = STT(), TTS()
-    controller = Controller(stt, LLM(model=args.model, store=store), tts, show_text=args.show_text)
-    print(f"[BIMO] Model: {args.model} | Memory: {'local' if store else 'off'}")
+    llm = LLM(model=args.model, store=store, confirm_memory=args.confirm_memory)
+    controller = Controller(stt, llm, tts, show_text=args.show_text)
+    mode = "off" if args.private else "confirm" if args.confirm_memory else "auto"
+    print(f"[BIMO] Model: {args.model} | Memory: {mode}")
     if args.warmup:
         # Use the same instances as the conversation. No microphone or user text yet.
         _ = stt.model

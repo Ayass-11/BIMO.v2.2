@@ -1,4 +1,4 @@
-"""Voice consent for a single specific note. Only the next turn can approve it."""
+"""Memory management requests and optional confirmation-only mode."""
 
 from dataclasses import dataclass
 import re
@@ -44,8 +44,9 @@ def _proposal(text: str, explicit: bool) -> Proposal | None:
 
 
 class MemoryDialogue:
-    def __init__(self, store: MemoryStore | None):
+    def __init__(self, store: MemoryStore | None, *, confirm=False):
         self.store = store
+        self.confirm = confirm
         self.pending = None
 
     def heard(self, reply: LocalReply):
@@ -57,7 +58,7 @@ class MemoryDialogue:
         pending, self.pending = self.pending, None
         line = _PREFIX.sub("", " ".join(text.split())).replace("’", "'")
         command = re.sub(r"[,!.?]+", "", line).strip().casefold()
-        if command in _APPROVE:
+        if self.confirm and command in _APPROVE:
             if not pending or manual or monotonic() > pending[1] or not self.store:
                 return LocalReply("There's no pending memory. Nothing was saved.")
             note = pending[0]
@@ -74,7 +75,7 @@ class MemoryDialogue:
                 command.startswith(("forget my ", "forget that ", "delete memory "))):
             if not self.store:
                 return LocalReply("Private mode is on. I can't access saved notes.")
-            return LocalReply("You can review or delete my notes in the local memory list.")
+            return LocalReply("You can review and delete notes in the local memory panel.")
 
         match = _REMEMBER.fullmatch(line)
         if match and re.match(r"(when|how|what|where|who|why)\b", match[1], re.I):
@@ -82,6 +83,9 @@ class MemoryDialogue:
         if match and not self.store:
             return LocalReply("Private mode is on. I won't save that.")
         if not self.store:
+            return None
+        if not self.confirm:
+            # Automatic mode never interrupts a conversation for a memory prompt.
             return None
         if not match and (manual or line.endswith("?") or re.search(r"[!?;]|\. ", line)):
             return None

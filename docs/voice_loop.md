@@ -69,16 +69,20 @@ Sesli oturumda "What would you do if I gave you tiny robot arms?" diye sor. Yan�
 
 - "No jokes" tek başına söylendiğinde BIMO şakaları kapatır. "Jokes are fine" ile tekrar açabilirsin. Bu iki komutun kısa yanıtları yereldir, Ollama'ya istek göndermez. Hız karşılaştırmasına bu turları dahil etme.
 - BIMO, son dört turdaki açık olumlu tepkilerine göre daha rahat şakalaşabilir. Ciddi konuları ve daha ince ipuçlarını mevcut sohbetten dil modeli yorumlar. Her yanıtta aynı davranışı göstermesi garanti edilmez.
-- "Bye BIMO" ile oturum bittiğinde sohbet geçmişi, bekleyen kayıt sorusu ve geçici şaka ayarı sıfırlanır. Önceden onaylanan notlar ve genel üslup eğilimleri kalır.
+- "Bye BIMO" ile oturum bittiğinde sohbet geçmişi, bekleyen kayıt sorusu ve geçici şaka ayarı sıfırlanır. Kayıtlı notlar ve genel üslup eğilimleri kalır.
 
 ### Yerel hafızayı sına
 
-1. "Hey BIMO" ile oturumu aç. "Remember that my favorite color is blue" de. BIMO duyduğu bilgiyi sesli tekrarlayacak. Doğruysa bir sonraki yanıtta 60 saniye içinde "Save it" de. "Cancel" kaydı iptal eder. "Yes" tek başına yeterli değildir.
-2. "Bye BIMO" de. Uygulamayı Ctrl+C ile kapatıp tekrar aç. "What is my favorite color?" diye sor. Rengi kendi yanıtında söylemeden hatırlayıp hatırlamadığını kontrol et.
-3. "My favorite color is green" de. BIMO değişikliği onaylamanı istediğinde "Cancel" de. Önceki değer kalmalı.
-4. Uygulamayı durdur. `python3 -m app.main --memories` ile notları incele. Test notunun numarası 1 ise `python3 -m app.main --forget 1` ile kaldır. Numarayı listeden kontrol et.
+1. BIMO çalışırken ikinci bir terminal aç. Proje klasöründe aynı sanal ortamı kullanarak `python3 -m app.main --review` komutunu çalıştır. Panel mikrofonu açmaz.
+2. "Hey BIMO" ile konuşmaya başla. "I love climbing, but I'm terrible at it" de. BIMO sohbeti sürdürür. Yanıtın sesi bittikten sonra panelde yalnızca "I enjoy climbing" notu görünmeli.
+3. "Bye BIMO" ile oturumu bitir. Yeni bir oturumda "What are my hobbies?" diye sor. BIMO ilgili notları yeni sohbette kullanabilir.
+4. Panelde ↑ ve ↓ ile notu seç. D tuşuna bas. Esc ile vazgeçebilir, Enter ile silebilirsin. Q paneli kapatır. Silme sırasında başlamış bir yanıt tamamlanabilir. BIMO bir sonraki model isteğinden önce açık sohbetin geçmişini temizler. Başka bir konuşmada aynı ilgiden tekrar söz edersen yeniden öğrenebilir.
 
-Kısa bir tanışma, favori veya proje cümlesi de onay sorusunu tetikleyebilir. Diğer bilgiler için "Remember that…" kullan. SPACE tek seferliktir. İki aşamalı kayıt için sesli oturum gerekir. BIMO, onaylı notlar arasından kelime ve konu eşleşmesine göre en fazla üç tanesini yerel modele verir. Eşleşme ve model yanıtı kusursuz değildir.
+Varsayılan modda sesli onay gerekmez. SPACE ile konuşurken de otomatik kayıt çalışır. BIMO, İngilizce hobi, spor, oyun, müzik, programlama dili, renk ve bazı yiyecek ve içecek adlarını sınırlı bir listeden seçer. "After class I usually go sailing" gibi alışkanlık anlatan cümlelerde yerel model aynı yanıtta, cümlede geçen bir ilgi alanını seçebilir veya kaydı atlayabilir. Ad, adres, sağlık bilgisi ve proje açıklamaları otomatik notlara girmez. Sistem bazen yanlış seçim yapabilir veya bir tercihi kaçırabilir.
+
+"My favorite color is blue" deyip ardından "Actually, my favorite color is green" dediğinde otomatik renk notu güncellenir. Eski sürümde onayladığın notlar korunur. Otomatik kayıt onların üzerine yazamaz. `--memories` notları ve numaralarını bir kez listeler. `--forget 3` örneğin 3 numaralı notu siler. BIMO en fazla üç ilgili notu yerel modele verir.
+
+Eski onay akışını istersen `python3 -m app.main --confirm-memory` ile başlat. Yalnızca bu modda, sesli oturum sırasında bir not önerildiğinde 60 saniye içinde "Save it" diyerek onaylayabilir veya "Cancel" diyerek vazgeçebilirsin.
 
 BIMO konuşma uzunluğunu, gündelik ifadeleri ve şakalara açık tepkileri üç sayısal puanla izler. Birkaç kısa cümle veya "I prefer short answers" gibi açık bir istek tercihleri etkileyebilir. Ham ses ve tam konuşma dökümü bu veritabanına yazılmaz. `--reset-style` sadece puanları sıfırlar. `--clear-memory` notları da silmek için terminalde `DELETE` onayı ister.
 

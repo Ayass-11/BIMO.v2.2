@@ -24,7 +24,8 @@ class MemoryTests(unittest.TestCase):
         self.store = MemoryStore(self.path)
         self.client = Mock()
         self.client.chat.return_value.message.content = "An ordinary reply."
-        self.llm = LLM(client=self.client, store=self.store)
+        # The original opt-in flow remains available through --confirm-memory.
+        self.llm = LLM(client=self.client, store=self.store, confirm_memory=True)
 
     def speak(self, text):
         reply = self.llm.respond(text)
