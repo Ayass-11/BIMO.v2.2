@@ -65,3 +65,46 @@ class PersonalityTests(unittest.TestCase):
         self.llm.reset_history()
         self.assertEqual(self.prompt(), original)
         self.assertEqual(len(self.client.chat.call_args.kwargs["messages"]), 2)
+
+
+class ConversationToneTests(unittest.TestCase):
+    def setUp(self):
+        self.client = Mock()
+        self.client.chat.return_value.message.content = "Okay."
+        self.bot = LLM(client=self.client)
+
+    def turn(self, text):
+        self.bot.remember_turn(text, self.bot.respond(text))
+        return self.client.chat.call_args.kwargs["messages"][0]["content"]
+
+    def test_venting_overrides_banter_and_keeps_private_words_out_of_system(self):
+        self.turn("That was funny!")
+        self.assertIn("banter", self.turn("Go on."))
+        prompt = self.turn("I had a rough day with Marigold. I just need you to listen.")
+        self.assertIn("No advice", prompt)
+        self.assertNotIn("banter", prompt)
+        self.assertNotIn("Marigold", prompt)
+        self.assertNotIn("banter", self.turn("And it kept getting worse."))
+        self.assertNotIn("No advice", self.turn("What should I do next?"))
+        self.assertTrue(self.bot.humor)
+
+    def test_a_missed_joke_does_not_reinforce_a_previous_laugh(self):
+        self.turn("Good one!")
+        prompt = self.turn("That wasn't funny.")
+        self.assertIn("apologize", prompt)
+        self.assertNotIn("banter", prompt)
+        self.assertNotIn("banter", self.turn("Let's talk about the game."))
+        self.turn("Well played!")
+        self.assertIn("banter", self.turn("What's next?"))
+
+    def test_direct_requests_and_support_do_not_change_the_session_switch(self):
+        self.assertIn("trade-off", self.turn("Be honest, is this worth building?"))
+        self.assertIn("brief acknowledgment", self.turn("I just need a quiet minute."))
+        self.assertIn("Skip jokes", self.turn("I'm really overwhelmed."))
+        self.assertIn("answer first", self.turn("Just give me the answer please."))
+        self.assertTrue(self.bot.humor)
+        self.turn("No jokes.")
+        self.assertIn("turned off jokes", self.turn("Be honest with me."))
+        self.assertFalse(self.bot.humor)
+        self.bot.reset_history()
+        self.assertIn("friendly tone", self.turn("Hey!"))

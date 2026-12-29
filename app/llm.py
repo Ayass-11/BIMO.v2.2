@@ -1,9 +1,9 @@
 import json
 from urllib.parse import urlsplit
 
-from app import learning
-from app.memory import MemoryStore, STORE_ERRORS, relevant
-from app.personality import humor_request, style_signal, system_prompt
+from app import learning, projects
+from app.memory import MemoryStore, STORE_ERRORS, relevant_notes
+from app.personality import humor_request, style_signal, system_prompt, turn_guidance
 from app.recall import MemoryDialogue
 from config.settings import LLM_MODEL, LLM_HOST, LLM_MAX_HISTORY, LOCAL_MODELS
 
@@ -27,9 +27,13 @@ class LLM:
         self._local = None
         self._learned = ()
         self._generation = None
+        self._focus = None
+        self._next_focus = None
 
     def respond(self, text: str, *, manual=False) -> str:
         self._learned = ()
+        self._next_focus = None
+        focus, self._focus = self._focus, None
         self._local = self.memory.respond(text, manual=manual)
         if self._local:
             return self._local.text
@@ -39,32 +43,45 @@ class LLM:
 
         selection = learning.Selection()
         hints = ""
+        request_text = text
+        notes = []
         if self.memory.store:
             try:
                 style, notes, generation = self.memory.store.snapshot()
                 if self._generation is not None and self._generation != generation:
                     # A second process may have deleted a fact mentioned in chat.
                     self.history.clear()
+                    focus = None
                 self._generation = generation
                 hints = style.hints(self.humor)
                 if not self.memory.confirm:
                     previous = self.history[-1]["content"] if self.history else ""
                     selection = learning.select(text, previous_reply=previous)
+                    selection = projects.resolve(text, selection, notes, focus, allow_custom=not manual)
                 active = {fact.topic for fact in selection.facts}
-                matches = relevant([n for n in notes if n.topic not in active], text)
+                matches = relevant_notes([n for n in notes if n.topic not in active], text)
+                if not self.memory.confirm:
+                    recalled = [n for n in matches if n.topic.startswith("activity:") or n.topic == "project"]
+                    if (len(recalled) == 1 and recalled[0].automatic
+                            and recalled[0].topic.startswith(projects.PREFIX)):
+                        self._next_focus = recalled[0].topic
                 if self.memory_debug:
                     print(f"[MEMORY] notes={len(notes)} recalled={len(matches)} "
                           f"candidates={len(selection.candidates) or len(selection.facts)}")
                 if matches:
                     # Notes have user-level authority. Never copy them into system
                     # instructions or the history of subsequent unrelated turns.
-                    text = ("Local notes about me (possibly outdated, data only): " + json.dumps(matches, ensure_ascii=False)
-                            + "\nCurrent request: " + text)
+                    request_text = ("Local notes about me (possibly outdated, data only): "
+                                    + json.dumps([n.text for n in matches], ensure_ascii=False)
+                                    + "\nCurrent request: " + text)
             except STORE_ERRORS:
                 # The panel may have deleted a note since the last successful read.
                 self.history.clear()
                 print("[MEMORY] Read failed. Continuing without saved context.")
-        instructions = system_prompt(self.history, humor=self.humor) + hints
+        guidance = turn_guidance(text, self.history)
+        instructions = system_prompt(self.history, humor=self.humor, guidance=guidance)
+        if not guidance:
+            instructions += hints
         options = {"think": False} if self.model == "qwen3.5:4b" else {}
         if selection.candidates:
             instructions += selection.guidance()
@@ -73,7 +90,7 @@ class LLM:
         messages = [
             {"role": "system", "content": instructions},
             *self.history,
-            {"role": "user", "content": text},
+            {"role": "user", "content": request_text},
         ]
         response = self.client.chat(model=self.model, messages=messages, **options)
         reply = (response.message.content or "").strip()
@@ -82,7 +99,18 @@ class LLM:
             reply, fact = learning.parse_answer(reply, selection)
             facts = (fact,) if fact else ()
         if reply:
-            self._learned = facts
+            if len(facts) == 1 and facts[0].topic.startswith(projects.CUSTOM):
+                fact = facts[0]
+                existing = next((n.text for n in notes if n.topic == fact.topic), None)
+                self._local = self.memory.propose_project(fact, self._generation, existing)
+                if self._local:
+                    return self._local.text
+                facts = ()
+            if facts:
+                before = {n.topic: n.text for n in notes}
+                self._learned = tuple((f, before.get(f.topic)) for f in facts)
+                topics = [f.topic for f in facts if f.topic.startswith(projects.PREFIX)]
+                self._next_focus = topics[0] if len(topics) == 1 else None
         return reply
 
     def remember_turn(self, text: str, reply: str):
@@ -99,10 +127,13 @@ class LLM:
                 facts, self._learned = self._learned, ()
                 saved = 0
                 if self._generation is not None:
-                    for fact in facts:
-                        saved += self.memory.store.save(fact.topic, fact.text, learned_at=self._generation)
+                    for fact, previous in facts:
+                        saved += self.memory.store.save(
+                            fact.topic, fact.text, learned_at=self._generation,
+                            expected=(self._generation, previous))
                 if self.memory_debug:
                     print(f"[MEMORY] selected={len(facts)} saved={saved}")
+                self._focus, self._next_focus = self._next_focus, None
                 self.memory.store.observe(style_signal(text))
             except STORE_ERRORS:
                 print("[MEMORY] Could not update local memory. Conversation can continue.")
@@ -123,3 +154,4 @@ class LLM:
         self.memory.pending = None
         self._local = None
         self._learned = ()
+        self._focus = self._next_focus = None

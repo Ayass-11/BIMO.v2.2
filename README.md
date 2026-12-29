@@ -13,7 +13,7 @@ BIMO is a personal project focused on building a modular voice interaction syste
 - **Local speech-to-speech pipeline:** Transcribes speech, generates a response, and speaks it aloud.
 - **Session-based conversation history:** Keeps recent messages in context during an active session (not saved across restarts).
 - **Local memory:** Learns your conversational style and picks up everyday preferences, projects and plans as you talk. Review or remove notes with `--review`. Use `--private` to skip both reading and writing saved memory.
-- **Adaptive conversation style:** Starts with gentle humor and can match friendly banter as the conversation develops. Serious topics and requests for quiet take priority.
+- **Adaptive conversation style:** Starts with gentle humor and can match friendly banter as the conversation develops. Asking for a candid opinion, quiet or a listening ear takes priority over past banter.
 - **Configurable behavior:** Model, language, voice, audio, and wake-word settings are managed in `config/settings.py`.
 
 The current implementation is focused on **English** conversations.
@@ -134,11 +134,17 @@ The humor switches have local spoken acknowledgments. Ending the session clears 
 
 ## Local memory
 
-Talk normally. For example, “I love climbing, but I'm terrible at it” can leave one note, `I enjoy climbing`. BIMO continues the conversation without asking for a command. You can use hands-free mode or SPACE. A note is written only after successful playback.
+Talk normally. For example, “I love climbing, but I'm terrible at it” can leave one note, `I enjoy climbing`. BIMO continues the conversation without asking for a command. You can use hands-free mode or SPACE. Automatic notes are committed after successful playback.
 
 “I'm making a game in Godot, and I want to add multiplayer” can produce two notes in one turn. The panel labels current work as **Çalışma** and future goals as **Plan**. In a new session, try “What am I working on?” and “What are my plans?” A matching goal can become current work in the same row. BIMO also recognizes short answers in context, such as “A game in Godot” right after BIMO asks what you are building.
 
-Automatic memory recognizes a limited English vocabulary for projects, features, tools, study goals, hobbies, sports, games, music and everyday preferences. It uses known phrases to build a summary. For some indirect descriptions the same Ollama request can choose one of the summaries supported by the current message, or skip it. No extra model call is needed. Free-form model output, project titles, names, deadlines, addresses, health details, recordings and full transcripts are excluded from automatic notes. Plans are notes only. BIMO can miss a description, merge similar projects or keep an outdated goal.
+An idea can change over several sessions. “I'm thinking of making a cooking game” starts as **Fikir**, separate from plans. “We started building it in Godot” can promote it to work. “We've switched from Godot to Unity for the cooking game” changes the tool in the same row. “We put it on hold” moves it to **Beklemede**. Finished and abandoned projects appear as **Bitti** and **Vazgeçildi**. Ask about paused or completed work directly. BIMO resolves “it” only from an unambiguous project in the preceding completed turn. Two projects with the same description can still be hard to distinguish.
+
+Automatic summaries use a limited English vocabulary. For indirect wording, the same local Ollama call that produces the reply can select a status or skip the note. BIMO can miss or misclassify descriptions. A plan does not schedule a reminder.
+
+In a hands-free session, a new phrase such as “a weather station” can trigger one spoken question. Only a short, literal phrase from the speaker is eligible. The model cannot supply a new label. The proposal stays in memory until the next turn, for at most 60 seconds of eligibility. Say “Yes” to approve or “No” to decline. Changes to these **Onaylı** notes also need consent. SPACE does not propose new phrases. Use `--private` around other speakers.
+
+To check your installed model with synthetic text and a temporary database, run `python3 -m tools.check_memory`. It uses no microphone, speech models or personal profile. Read the spoken-style replies as well as the checks. A correct paraphrase may miss a keyword.
 
 Run `python3 -m app.main --memory-debug` to see counts without displaying your speech. Check for `Memory: auto` on startup. Before a response, `recalled` counts notes supplied to the model and `candidates` counts possible notes. After playback, `selected` counts chosen notes and `saved` counts inserts or updates. A repeated note can show `selected=1 saved=0`. A full profile, a protected note or a deletion during the turn can also prevent a write.
 
@@ -187,7 +193,8 @@ BIMO.v2.2/
 │   ├── llm.py            # Local LLM and session history
 │   ├── memory.py         # SQLite notes and bounded style scores
 │   ├── learning.py       # Everyday preferences and bounded note selection
-│   ├── activities.py     # Current projects, work and future goals
+│   ├── activities.py     # Grounded activity labels and tools
+│   ├── projects.py       # Project state, corrections and consent candidates
 │   ├── recall.py         # Management requests and optional spoken consent
 │   ├── review.py         # Live local memory panel
 │   ├── personality.py    # Spoken style and humor controls

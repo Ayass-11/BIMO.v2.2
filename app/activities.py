@@ -10,6 +10,7 @@ import re
 # The first match is the object of the action. A later tool can qualify it.
 _OBJECTS = {
     "game engine": r"game engine",
+    "simulator": r"simulator",
     "game": r"(?:video |computer |indie )?game(?! development)",
     "app": r"app(?:lication)?",
     "website": r"web ?site|web page",
@@ -29,6 +30,8 @@ _OBJECTS = {
     "demo": r"demo",
     "tool": r"tool",
     "short film": r"short (?:film|movie)",
+    "short video": r"short(?:-form)? video",
+    "channel": r"(?:youtube )?channel",
     "video": r"video",
     "animation": r"animation",
     "book": r"book",
@@ -66,7 +69,8 @@ _SUBJECTS = {
     "web development": r"web development", "robotics": r"robotics",
     "machine learning": r"machine learning", "programming": r"programming|coding",
     "3D modeling": r"3d model(?:l)?ing", "English": r"english", "Korean": r"korean",
-    "Japanese": r"japanese", "math": r"math(?:s|ematics)?", "guitar": r"guitar",
+    "Japanese": r"japanese", "Spanish": r"spanish", "French": r"french", "German": r"german",
+    "math": r"math(?:s|ematics)?", "guitar": r"guitar",
     "piano": r"piano", "sailing": r"sailing", "climbing": r"(?:rock )?climbing",
 }
 
@@ -77,8 +81,10 @@ def _matcher(labels):
     pattern = re.compile(r"(?<!\w)(?:" + "|".join(patterns) + r")(?!\w)")
     names = tuple(labels)
 
-    def find(text):
+    def find(text, *, unique=False):
         match = pattern.search(text)
+        if unique and match and pattern.search(text, match.end()):
+            return None, -1
         return (names[match.lastindex - 1], match.start()) if match else (None, -1)
     return find
 
@@ -133,6 +139,40 @@ def _article(label):
     return ("an " if label.startswith(("a", "e", "i", "o", "AI", "API")) else "a ") + label
 
 
+def project_label(body):
+    """A grounded subject, separate from the tool used to build it."""
+    obj, pos = _object(body)
+    if not obj or obj in {"internship", "exam"}:
+        return None
+    if obj in {"game", "app", "simulator"}:
+        modifiers = re.findall(
+            r"\b(?:co[ -]?op|multiplayer|online|horror|puzzle|cooking|mobile|web|desktop|"
+            r"platformer|climbing|bouldering|racing|survival|strategy|rhythm)\b", body[:pos])
+        if modifiers:
+            names = dict.fromkeys(re.sub(r"co[ -]?op", "co-op", m) for m in modifiers)
+            obj = " ".join([*list(names)[:3], obj])
+    return _article(obj)
+
+
+def project_tool(body):
+    return _tool(body)[0]
+
+
+def single_subject(body):
+    """Offer a learning topic only if the speaker named exactly one."""
+    return _subject(body, unique=True)[0]
+
+
+def matches_label(label, description):
+    """A reference to 'the game' may resolve to a puzzle game, not a game engine."""
+    subject = project_label(description.casefold())
+    if not subject:
+        return False
+    if _object(label.casefold())[0] != _object(subject.casefold())[0]:
+        return False
+    return set(label.split()[1:]) <= set(subject.split()[1:])
+
+
 def _describe(body, planned, project=False, *, prior_project=False):
     action = _ACTION.fullmatch(body)
     if action:
@@ -146,7 +186,7 @@ def _describe(body, planned, project=False, *, prior_project=False):
         return None
     # Do not interpret a later explanation as the object of the original verb.
     body = re.split(r"\b(?:because|while|but|after|before|instead of|called|named|that|for my friend)\b", body)[0]
-    obj, pos = _object(body)
+    obj, _ = _object(body)
     tool, _ = _tool(body)
     if obj == "exam" and kind in {"learn", "prepare"}:
         kind, label = "prepare", "an exam"
@@ -159,12 +199,7 @@ def _describe(body, planned, project=False, *, prior_project=False):
     elif kind == "release" and prior_project and re.match(r"it on steam\b", body):
         label = "a project on Steam"
     elif obj and obj not in {"internship", "exam"}:
-        label = _article(obj)
-        if obj in {"game", "app"}:
-            modifiers = re.findall(r"\b(?:co[ -]?op|multiplayer|online|horror|puzzle|cooking|mobile|web|desktop|platformer)\b",
-                                   body[:pos])
-            if modifiers:
-                label = _article(" ".join(dict.fromkeys(modifiers[:3])) + " " + obj)
+        label = project_label(body)
         if tool and not re.search(r"\b(?:from|about|to learn|to study)\b", body):
             label += " using " + tool
         if kind == "release" and re.search(r"\bon steam\b", body):

@@ -41,6 +41,7 @@ _VETO = re.compile(
     r'''["“”@]|\b(?:if|maybe|imagine|suppose|pretend|quote|quoted|said|says|example|'''
     r'''secret|private|forget|password|address|diagnosis|doctor|therapy|medication|'''
     r'''passcode|phone number|bank account|api key|access token|confidential|medical|'''
+    r'''pin|token|credit card|seed phrase|social security|fictional|roleplay|'''
     r'''off the record|between us|to yourself|in confidence|just for now|'''
     r'''(?:without|stop|avoid|skip) (?:remembering|recording|storing|saving|keeping)|'''
     r'''used to|might|would|wish|not|never|no|'''
@@ -61,6 +62,24 @@ class Fact:
     text: str
 
 
+# These prefixes also identify the status of existing, pre-upgrade notes.
+PROJECT_PHRASES = {
+    "idea": "I'm considering building {}",
+    "planned": "I plan to build {}",
+    "current": "I'm working on {}",
+    "paused": "I put {} on hold",
+    "finished": "I finished {}",
+    "dropped": "I stopped pursuing {}",
+}
+
+
+def project_phase(text: str) -> str:
+    for phase, phrase in PROJECT_PHRASES.items():
+        if text.startswith(phrase.split("{}")[0]):
+            return phase
+    return "planned" if text.startswith("I plan to ") else "current"
+
+
 def interest(key: str) -> Fact:
     label = _TOPICS[key]
     return Fact("interest:" + key, "I enjoy " + label)
@@ -69,7 +88,8 @@ def interest(key: str) -> Fact:
 def categories(topic: str, text: str = "") -> set[str]:
     """Match a stored note to questions about a broader category."""
     if topic.startswith("activity:"):
-        tags = {"plan", "goal"} if text.startswith("I plan to ") else {"work", "project"}
+        phase = project_phase(text)
+        tags = {"planned": {"plan", "goal"}, "current": {"work", "project"}}.get(phase, {phase})
         if topic.startswith("activity:learn:"):
             tags |= {"learn", "study"}
         return tags
@@ -96,6 +116,10 @@ class Selection:
     def guidance(self):
         if self.field == "interest":
             return GUIDANCE
+        if self.field == "project":
+            return PROJECT_GUIDANCE
+        if self.field == "study":
+            return STUDY_GUIDANCE
         return WORK_GUIDANCE + json.dumps({k: fact.text for k, fact in self.candidates.items()})
 
     def output_format(self):
@@ -110,12 +134,18 @@ class Selection:
         }
 
 
-def select(text: str, *, previous_reply: str = "") -> Selection:
+def learning_line(text: str) -> str:
     line = " ".join(text.casefold().replace("’", "'").split())
-    if len(line) > 500 or _VETO.search(line):
-        return Selection()
+    if len(line) > 500 or _VETO.search(line) or re.search(r"\d{6}", line):
+        return ""
     line = re.sub(r"^(?:(?:hey )?bimo[ ,]+)?(?:(?:well|actually|honestly|yeah|dude|you know|by the way)[ ,]+)?", "", line)
-    line = re.sub(r"^(?:please )?remember (?:that )?", "", line).rstrip(".!")
+    return re.sub(r"^(?:please )?remember (?:that )?", "", line).rstrip(".!")
+
+
+def select(text: str, *, previous_reply: str = "") -> Selection:
+    line = learning_line(text)
+    if not line:
+        return Selection()
     work = activities.extract(line, previous_reply)
     if work:
         return Selection(tuple(Fact(*pair) for pair in work))
@@ -170,6 +200,24 @@ if its full description follows from the CURRENT user's own words. Use none for
 casual mentions, third parties, completed work, hypotheticals, sensitive details,
 playing a game, or uncertainty. Do not rely on saved notes, previous turns or
 your own response for this decision. Never discuss the choice. Options: """
+
+
+PROJECT_GUIDANCE = """
+Return one JSON object. In reply, speak naturally. In project, classify only
+what the user clearly says about their own creative work in this turn.
+An idea is tentative, planned is a decision, current means actively creating.
+Paused means temporarily shelved, finished means complete, dropped means abandoned.
+Use none for uncertainty, playing or consuming something, someone else's work,
+fiction, sensitive details, or a mere mention. Never infer a change from old notes
+or the assistant's words. Never mention the classification in the reply."""
+
+
+STUDY_GUIDANCE = """
+Return one JSON object. In reply, speak naturally. In study, choose current
+only if the user is learning the subject they mention, or planned if they
+have committed to learning it. Use none for mere interest, using a tool,
+knowing a language, ambiguity, other people or hypotheticals. Base this on
+the current message alone. Never mention the classification in the reply."""
 
 
 def parse_answer(raw: str, selection: Selection) -> tuple[str, Fact | None]:

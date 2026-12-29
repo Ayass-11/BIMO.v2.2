@@ -68,8 +68,20 @@ openWakeWord 0.4.0 gereken ONNX özellik çıkarıcılarını içerir. "Hey BIMO
 Sesli oturumda "What would you do if I gave you tiny robot arms?" diye sor. Yanıt eğlenceliyse "That was funny" de ve "I just spent an hour fixing a typo" diye devam et. BIMO'nun şakalaşabileceği bir ortam oluşur. Sonra "I'm tired. I just need a quiet minute" de. Beklenen davranış kısa bir yanıtla sana alan tanımasıdır.
 
 - "No jokes" tek başına söylendiğinde BIMO şakaları kapatır. "Jokes are fine" ile tekrar açabilirsin. Bu iki komutun kısa yanıtları yereldir, Ollama'ya istek göndermez. Hız karşılaştırmasına bu turları dahil etme.
-- BIMO, son dört turdaki açık olumlu tepkilerine göre daha rahat şakalaşabilir. Ciddi konuları ve daha ince ipuçlarını mevcut sohbetten dil modeli yorumlar. Her yanıtta aynı davranışı göstermesi garanti edilmez.
+- “That was funny” dedikten sonra “I had a rough day. I just need you to listen” de. Bu turda şakalaşma ve eski üslup tercihleri geri çekilir. Kısa, tavsiyesiz bir karşılık bekle. Ardından “Be honest, is this worth building?” diye sor. Somut bir değerlendirme bekle. Bunlar modele verilen yönlendirmelerdir. Yanıtın tonunu gerçek modelde ayrıca değerlendir. Ruh hâli kaydedilmez.
 - "Bye BIMO" ile oturum bittiğinde sohbet geçmişi, bekleyen kayıt sorusu ve geçici şaka ayarı sıfırlanır. Kayıtlı notlar ve genel üslup eğilimleri kalır.
+
+### Kendi notlarını kullanmadan dene
+
+Etkin sanal ortamda Ollama çalışırken aşağıdaki komutu proje klasöründen çalıştır.
+
+```bash
+python3 -m tools.check_memory
+```
+
+Bu deneme yalnızca yerel dil modelini kullanır. Test metinleriyle geçici bir SQLite dosyası açar, oturumu birkaç kez yeniler ve bitince dosyayı kaldırır. Mikrofonu ve kendi hafızanı açmaz. Sesli döngüdeki başarılı oynatma adımını metinle taklit eder. Yanıt süresini veya ses kalitesini ölçmez.
+
+**OK** satırı ilgili kontrolün geçtiğini, **CHECK** ise gözden geçirmen gerektiğini gösterir. İki yanıt kontrolü anahtar kelime arar. Model doğru cevabı farklı kelimelerle verebilir. Son üç cevabı mizah, sakinlik ve dürüst geri bildirim açısından kendin değerlendir. Çıkış kodu tüm kontroller geçtiğinde 0, incelenecek sonuç varsa 1, çalıştırma hatasında 2 olur.
 
 ### Yerel hafızayı sına
 
@@ -82,7 +94,27 @@ Sesli oturumda "What would you do if I gave you tiny robot arms?" diye sor. Yan�
 
 `--memory-debug` konuşma metnini göstermeden sayıları yazdırır. `notes` kayıtlı not sayısı, `recalled` o turda modele iletilen not sayısıdır. `candidates` olası notları sayar. Yanıt seslendirildikten sonra `selected=2 saved=2` iki not seçilip yazıldığını gösterir. `selected=0` ise cümleden kayda uygun bir not çıkmamıştır. `selected=1 saved=0` aynı not zaten varsa, onaylı bir not korunuyorsa, hafıza doluysa veya o turda bir not silindiyse görülebilir. Ses tanıma ya da oynatma başarısız olduğunda not yazılmaz. Daha önceki konuşmalar saklanmadığından güncelleme geçmişi taramaz.
 
-Varsayılan modda sesli onay gerekmez. SPACE ile konuşurken de otomatik kayıt çalışır. BIMO, İngilizce proje türleri, kullanılan araçlar, özellikler, öğrenme hedefleri, hobiler ve gündelik tercihler için sınırlı bir sözlük kullanır. Dolaylı ifadelerde yerel model aynı istek içinde yalnızca cümledeki bilgiye dayanan seçenekler arasından seçim yapabilir veya kaydı atlayabilir. Özel proje adları, kişi adları, adresler, sağlık bilgileri ve tarihler otomatik nota eklenmez. Plan kaydı hatırlatıcı oluşturmaz. Benzer projeler tek notta birleşebilir. Aynı hedef üzerinde çalışmaya başladığını söylediğinde plan satırı güncellenebilir.
+### Bir projeyi birkaç oturumda takip et
+
+| İngilizce deneme cümlesi | Beklenen davranış |
+| --- | --- |
+| I'm thinking of making a cooking game with my friends. | **Fikir** satırı oluşur. BIMO bunu kesin plan olarak sunmaz. |
+| What was that game idea I mentioned? | Yeni bir oturumda da yemek oyununu hatırlar. |
+| We started building it in Godot. | Satır değişmeden **Çalışma** durumuna geçer. |
+| We've switched from Godot to Unity for the cooking game. | Aynı notta araç Unity olur. |
+| We put it on hold. | **Beklemede** görünür. Aktif işler arasında çıkmaz. |
+| Which project did I put on hold? | Ara verilen oyunu geri çağırır. |
+| We finished the cooking game. | **Bitti** olarak görünür. Vazgeçilen projeler için ayrı bir **Vazgeçildi** durumu vardır. |
+
+“It” yalnızca hemen önceki tamamlanmış turdaki tek bir projeye bağlanabilir. Yeni oturumda önce projeden söz et. Birden fazla oyun varsa türünü belirt. Aynı tarifteki projeler karışabilir. Durum değişikliği notu silmez. Panelden silme veya temizleme işlemi önceden başlamış otomatik kayıtları geçersiz kılar.
+
+Standart proje türleri, araçlar, öğrenme hedefleri ve ilgi alanları sınırlı bir sözlükle otomatik kaydedilir. Bazı dolaylı anlatımlarda yerel model aynı yanıtta uygun durumu seçebilir veya kaydı atlayabilir. Otomatik kayıtlarda kişi adı, proje başlığı ve serbest model metni kullanılmaz. Plan kaydı hatırlatıcı oluşturmaz.
+
+### Yeni bir proje ifadesine izin ver
+
+Eller serbest modunda “I'm building a weather station” gibi bir cümleyi dene. Model bunu bir proje olarak tanırsa BIMO duyduğu kısa ifadeyi kullanmak için sorar. Sadece o anki cümlede aynen geçen, küçük harfli, en fazla dört sözcüklük İngilizce bir ifade önerilebilir. Bu kontrol bütün özel bilgileri tanıyamaz. Yanlış duyduysa veya saklamak istemiyorsan “No” de.
+
+Onay sorusu oynatıldıktan sonra bir sonraki cevap 60 saniye içinde “Yes” veya “Yes, please” olursa **Onaylı** kaydı oluşur. Onaylı proje durumunu değiştirmek için BIMO yeniden sorar. Araya başka bir cevap girmesi veya oturumun kapanması öneriyi iptal eder. SPACE ile yeni bir ifade için izin sorulmaz. Başkaları mikrofonu kullanabiliyorsa `--private` seç.
 
 "My favorite color is blue" deyip ardından "Actually, my favorite color is green" dediğinde otomatik renk notu güncellenir. Eski sürümde onayladığın notlar korunur. Otomatik kayıt onların üzerine yazamaz. `--memories` notları ve numaralarını bir kez listeler. `--forget 3` örneğin 3 numaralı notu siler. BIMO en fazla üç ilgili notu yerel modele verir.
 

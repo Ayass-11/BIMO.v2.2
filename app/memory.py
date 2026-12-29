@@ -8,7 +8,9 @@ import re
 import sqlite3
 import stat
 
-from app.learning import categories
+from app.activities import matches_label, project_label
+from app.learning import categories, project_phase
+from app.projects import CUSTOM
 
 
 MAX_NOTES = 80
@@ -53,7 +55,10 @@ class Note:
         if not self.automatic:
             return "Onaylı"
         if self.topic.startswith("activity:"):
-            return "Plan" if "plan" in categories(self.topic, self.text) else "Çalışma"
+            return {
+                "current": "Çalışma", "planned": "Plan", "idea": "Fikir",
+                "paused": "Beklemede", "finished": "Bitti", "dropped": "Vazgeçildi",
+            }[project_phase(self.text)]
         return "Otomatik"
 
 
@@ -63,6 +68,10 @@ _ALIASES = {
     "studies": "study", "projects": "project", "working": "work", "building": "work",
     "plans": "plan", "planning": "plan", "goals": "goal", "learning": "learn",
     "making": "work", "developing": "work",
+    "ideas": "idea", "considering": "idea", "brainstorming": "idea",
+    "shelved": "paused", "pause": "paused", "hold": "paused",
+    "finish": "finished", "completed": "finished", "complete": "finished",
+    "abandoned": "dropped", "drop": "dropped", "canceled": "dropped", "cancelled": "dropped",
 }
 
 
@@ -76,12 +85,24 @@ def _terms(text: str) -> set[str]:
             if len(w) > 2 and w not in skip}
 
 
-def relevant(notes: list[Note], question: str) -> list[str]:
+def relevant_notes(notes: list[Note], question: str) -> list[Note]:
     terms = _terms(question)
+    personal = re.search(r"\b(?:i|me|my|mine|we|our|ours|us|remember|mentioned)\b", question, re.I)
     if re.search(r"\b(?:what (?:am i|are we) going to|what do (?:i|we) want to|next (?:project|step))\b",
                  question, re.I):
         terms.add("plan")
     preferences = re.search(r"\bwhat (?:do i (?:like|love|enjoy)|are my favorites)\b", question, re.I)
+    # A status query must not recall an incompatible project just because it
+    # shares the same noun ("Which game am I working on?" vs a shelved game).
+    status = terms & {"idea", "paused", "finished", "dropped"}
+    if not status:
+        if terms & {"plan", "goal"}:
+            status = {"plan"}
+        elif "work" in terms:
+            status = {"work"}
+    likes = re.search(r"\b(?:favou?rites?|do i (?:like|love|enjoy))\b", question, re.I)
+    studying = re.search(r"\b(?:am i|are we) (?:currently )?(?:studying|learning)\b", question, re.I)
+    label = project_label(re.sub(r"\b(games|apps|websites|videos)\b", lambda m: m[0][:-1], question.casefold()))
     ranked = []
     for note in notes:
         score = len(terms & _terms(note.text))
@@ -90,20 +111,36 @@ def relevant(notes: list[Note], question: str) -> list[str]:
             score = 2 if terms & {"name", "call", "nickname"} else 0.5
         if note.topic == "project" and terms & {"work", "project"}:
             score += 1
-        if note.automatic:
+        custom = note.topic.startswith(CUSTOM)
+        if note.automatic or custom:
             tags = categories(note.topic, note.text)
             if note.topic.startswith("activity:"):
-                # "I plan to work on..." is a plan even though it contains "work".
-                score = len((terms - {"plan", "work", "project", "goal"}) & _terms(note.text))
-                if "plan" in terms and "plan" in tags:
+                if likes or (status and not status & tags):
+                    continue
+                if studying and ("study" not in tags or "work" not in tags):
+                    continue
+                if label and not matches_label(label, note.text):
+                    continue
+                if not personal and not label and not (custom and score):
+                    continue
+                words = terms - {"plan", "work", "project", "goal", "using", "building",
+                                 "put", "stopped", "pursuing", "idea", "paused", "finished", "dropped"}
+                score = len(words & _terms(note.text))
+                if status:
                     score += 2
+            elif status and not likes:
+                continue
             score += len(terms & tags)
         if (preferences or ("hobby" in terms and not note.automatic)) and re.match(
                 r"i (like|love|enjoy)\b|my hobbies|my hobby", note.text, re.I):
             score += 1
         if score:
-            ranked.append((score, note.id, note.text))
-    return [text for _, _, text in sorted(ranked, reverse=True)[:3]]
+            ranked.append((score, note.id, note))
+    return [note for _, _, note in sorted(ranked, reverse=True)[:3]]
+
+
+def relevant(notes: list[Note], question: str) -> list[str]:
+    return [note.text for note in relevant_notes(notes, question)]
 
 
 class MemoryStore:
@@ -170,16 +207,22 @@ class MemoryStore:
                     humor=max(-8,min(8,humor+excluded.humor))""",
                        (signal.brevity, signal.casual, signal.humor))
 
-    def save(self, topic: str, text: str, *, learned_at: int | None = None) -> bool:
-        """Automatic writes must match the deletion generation at turn start."""
+    def save(self, topic: str, text: str, *, learned_at: int | None = None,
+             expected: tuple[int, str | None] | None = None) -> bool:
+        """Check the snapshot again under the write lock after speech or consent."""
         if not 0 < len(text) <= MAX_CHARS or not text.isprintable():
             raise ValueError("Invalid note")
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
             automatic = learned_at is not None
             old = db.execute("SELECT body, automatic FROM notes WHERE topic=?", (topic,)).fetchone()
+            generation = self._generation(db)
+            if topic.startswith(CUSTOM) and (automatic or expected is None):
+                return False
+            if expected is not None and expected != (generation, old[0] if old else None):
+                return False
             if automatic:
-                if self._generation(db) != learned_at or (old and not old[1]):
+                if generation != learned_at or (old and not old[1]):
                     return False
                 if (old and old[0] == text) or db.execute(
                         "SELECT 1 FROM notes WHERE body=? COLLATE NOCASE", (text,)).fetchone():

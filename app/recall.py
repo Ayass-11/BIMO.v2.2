@@ -11,6 +11,7 @@ from app.memory import MAX_CHARS, STORE_ERRORS, MemoryStore
 class Proposal:
     topic: str
     text: str
+    approval: tuple[int, str | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ _SECRET = re.compile(
     r"\b(?:password|passcode|pin|secret|token|api key|private key|seed phrase|"
     r"credit card|social security|bank account|address|phone number)\b|@|\d{6}", re.I)
 _APPROVE = {"save it", "yes save it", "yes remember it", "please save it"}
+_NATURAL_YES = {"yes", "yes please", "yes remember it", "yes save it"}
 _DECLINE = {"cancel", "no", "no thanks", "don't save it", "do not save it", "forget it"}
 _CONFIRM_SECONDS = 60
 
@@ -54,20 +56,32 @@ class MemoryDialogue:
         if reply.proposal:
             self.pending = (reply.proposal, monotonic() + _CONFIRM_SECONDS)
 
+    def propose_project(self, fact, generation, existing):
+        """Ask a single, unambiguous question in the speaker's current session."""
+        if existing == fact.text:
+            return None
+        offer = "Should I update my note to say" if existing else "Should I remember that"
+        detail = fact.text.replace("I'm ", "you're ", 1) if fact.text.startswith("I'm ") else "you " + fact.text[2:]
+        return LocalReply(f"{offer} {detail}?", Proposal(fact.topic, fact.text, (generation, existing)))
+
     def respond(self, text: str, *, manual: bool) -> LocalReply | None:
         pending, self.pending = self.pending, None
         line = _PREFIX.sub("", " ".join(text.split())).replace("’", "'")
         command = re.sub(r"[,!.?]+", "", line).strip().casefold()
-        if self.confirm and command in _APPROVE:
+        natural = pending and pending[0].approval is not None
+        if (self.confirm and command in _APPROVE) or (
+                natural and command in _NATURAL_YES and "?" not in line):
             if not pending or manual or monotonic() > pending[1] or not self.store:
                 return LocalReply("There's no pending memory. Nothing was saved.")
             note = pending[0]
             try:
-                if not self.store.save(note.topic, note.text):
+                if not self.store.save(note.topic, note.text, expected=note.approval):
+                    if natural:
+                        return LocalReply("I couldn't update that note. You can check the memory panel.")
                     return LocalReply("My memory is full. Remove a note first.")
             except STORE_ERRORS:
                 return LocalReply("I couldn't save that on this computer.")
-            return LocalReply("Saved on this computer.")
+            return LocalReply("Got it." if natural else "Saved on this computer.")
         if pending and command in _DECLINE:
             return LocalReply("Okay, I didn't save it.")
         if command in {"what do you remember about me", "show my memories",
